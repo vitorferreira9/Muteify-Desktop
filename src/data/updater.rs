@@ -223,7 +223,6 @@ fn to_release(release: GitHubRelease) -> Option<Release> {
         return None;
     }
     version_code(&release.tag_name)?;
-    // One per language, which only the installer's own pages show: any of them updates the app.
     let installer = release.assets.iter().find(|a| a.name.ends_with(".msi"))?;
     let checksum = release.assets.iter().find(|a| a.name == format!("{}.sha256", installer.name))?;
     Some(Release {
@@ -298,7 +297,7 @@ mod tests {
             assets: names.iter().map(|n| Asset { name: n.to_string(), browser_download_url: n.to_string(), size: 1 }).collect(),
         };
         assert!(to_release(release(&["Muteify-9.0.0.apk", "Muteify-9.0.0.apk.sha256"])).is_none());
-        assert!(to_release(release(&["Muteify-9.0.0-en-US.msi"])).is_none());
-        assert!(to_release(release(&["Muteify-9.0.0-en-US.msi", "Muteify-9.0.0-en-US.msi.sha256"])).is_some());
+        assert!(to_release(release(&["Muteify-9.0.0-x64.msi"])).is_none());
+        assert!(to_release(release(&["Muteify-9.0.0-x64.msi", "Muteify-9.0.0-x64.msi.sha256"])).is_some());
     }
 }

@@ -82,6 +82,7 @@ icons = ["installer/muteify.ico"]
 
 [package.metadata.packager.wix]
 template = "installer/main.wxs"
-languages = [{ identifier = "pt-BR", path = "installer/pt-BR.wxl" }, "en-US"]
+# One package: this is only the language of the installer's own pages. The app has them all.
+languages = [{ identifier = "pt-BR", path = "installer/pt-BR.wxl" }]
 banner-path = "installer/banner.bmp"
 dialog-image-path = "installer/dialog.bmp"

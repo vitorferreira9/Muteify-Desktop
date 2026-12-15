@@ -77,11 +77,11 @@ git push origin v1.2.0
 The release build:
 
 1. checks that the tag and `Cargo.toml` name the same version;
-2. runs the unit tests and builds the MSI packages with
+2. runs the unit tests and builds the MSI package with
    [cargo-packager](https://github.com/crabnebula-dev/cargo-packager), which downloads the
    WiX Toolset;
-3. attaches `Muteify-1.2.0-x64-pt-BR.msi`, `Muteify-1.2.0-x64-en-US.msi` and their SHA-256
-   checksums to the release (a tag pushed by hand gets a new release with notes generated
+3. attaches `Muteify-1.2.0-x64.msi` and its SHA-256
+   checksum to the release (a tag pushed by hand gets a new release with notes generated
    from merged pull requests).
 
 A tag with a suffix, such as `v1.3.0-1`, becomes a pre-release, which installed apps do not

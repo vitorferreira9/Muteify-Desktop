@@ -1,6 +1,6 @@
 name: Release
 
-# Builds and publishes the Windows installers (MSI) of a release. Release Please calls it after
+# Builds and publishes the Windows installer (MSI) of a release. Release Please calls it after
 # merging its release pull request (see release-please.yml); pushing a tag such as
 # v1.2.3 (or v1.2.3-beta.1 for a pre-release) by hand does the same.
 on:
@@ -59,11 +59,9 @@ jobs:
       - name: Prepare assets
         run: |
           mkdir assets-release
-          for LANGUAGE in pt-BR en-US; do
-            FILE="Muteify-$VERSION-x64-$LANGUAGE.msi"
-            cp "dist/Muteify_${VERSION}_x64_$LANGUAGE.msi" "assets-release/$FILE"
-            (cd assets-release && sha256sum "$FILE" | tr -d '*' > "$FILE.sha256")
-          done
+          FILE="Muteify-$VERSION-x64.msi"
+          cp "dist/Muteify_${VERSION}_x64_pt-BR.msi" "assets-release/$FILE"
+          (cd assets-release && sha256sum "$FILE" | tr -d '*' > "$FILE.sha256")
 
       - name: Publish release
         env:
