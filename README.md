@@ -116,23 +116,30 @@ with a share code.
 
 ## Download
 
-Get the latest installer, `Muteify-<version>-setup.exe`, from the
-[**Releases**](https://github.com/vitorferreira9/Muteify-Desktop/releases/latest) page. It
-installs for the current user and does not ask for administrator rights.
+Get the latest Windows Installer package (`.msi`) from the
+[**Releases**](https://github.com/vitorferreira9/Muteify-Desktop/releases/latest) page:
+
+| File | Installer in |
+| --- | --- |
+| `Muteify-<version>-x64-pt-BR.msi` | Brazilian Portuguese |
+| `Muteify-<version>-x64-en-US.msi` | English |
+
+Both install the same app, for the current user, without administrator rights. To install
+from a script, use `msiexec /i <file> /qn`.
 
 The installer has no code-signing certificate, so Windows SmartScreen may warn about an
 unknown publisher. Each release lists a SHA-256 checksum next to the installer; compare it
 before you choose **More info** and **Run anyway**:
 
 ```powershell
-Get-FileHash .\Muteify-<version>-setup.exe
+Get-FileHash .\Muteify-<version>-x64-en-US.msi
 ```
 
 Windows 11 already has the WebView2 that Muteify needs. On a Windows 10 without it, Muteify
 opens Microsoft's download page.
 
-Uninstalling keeps your library in `%LOCALAPPDATA%\Muteify\Data`, unless you tick the box to
-delete it.
+Uninstalling keeps your library in `%LOCALAPPDATA%\Muteify\Data`. Delete that folder to
+remove it too.
 
 ## How it works
 
@@ -194,7 +201,7 @@ It is written to `dist`.
 | Network | reqwest, axum for the local player page |
 | Playback | YouTube IFrame API, `<audio>` for files |
 | Windows | souvlaki (media controls), windows-rs |
-| Installer | cargo-packager (NSIS) |
+| Installer | cargo-packager, WiX Toolset (MSI) |
 
 ## Releases
 

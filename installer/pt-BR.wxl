@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<WixLocalization Culture="pt-br" xmlns="http://schemas.microsoft.com/wix/2006/localization">
+<String Id="LaunchApp">Abrir o Muteify</String>
+<String Id="DowngradeErrorMessage">Uma versão mais nova do Muteify já está instalada.</String>
+</WixLocalization>

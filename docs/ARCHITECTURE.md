@@ -16,7 +16,7 @@ project builds on its own.
 | reqwest with the Windows TLS stack | Every request |
 | axum | The local server the window reads from |
 | souvlaki | Windows' media controls |
-| cargo-packager (NSIS) | The installer |
+| cargo-packager with the WiX Toolset | The installer, an MSI |
 
 The player has to be YouTube's official IFrame player, which needs a web view, so the whole
 window is one.
@@ -57,7 +57,7 @@ src/
 │   └── outputs.rs   audio outputs
 └── ui/              screens, menus and the player bar
 assets/              style sheet, page scripts, texts, font and logo
-installer/           icon of the app and of the installer
+installer/           MSI template, its texts, images and the icon
 ```
 
 There is no dependency injection library: `App` (`app.rs`) is built by hand and read with
@@ -160,13 +160,20 @@ one sends its link through the pipe and exits. The installer registers `muteify:
 
 ## Installer and updates
 
-`cargo packager --release` reads `[package.metadata.packager]` in `Cargo.toml`. The app goes
-to `%LOCALAPPDATA%\Muteify`, for the current user. Its data is in the `Data` folder beside
-it, which the uninstaller keeps unless asked to delete it.
+`cargo packager --release` reads `[package.metadata.packager]` in `Cargo.toml` and
+fills in `installer/main.wxs`, once per language. cargo-packager's own MSI template installs
+for the whole computer, which needs administrator rights and would stop silent updates, so
+the project has its own:
+
+- It installs for the current user, in `%LOCALAPPDATA%\Programs\Muteify` or the folder the
+  user picks, and creates the shortcuts and the `muteify://` link.
+- The `UpgradeCode` must never change: it is how a new version finds and replaces the
+  installed one, in either language. An older version does not replace a newer one.
+- The app's data is in another folder, so uninstalling keeps it.
 
 `updater.rs` reads `releases/latest` of this repository when the window gets the focus, at
 most every 30 minutes. It downloads a newer installer, checks it against the published
-SHA-256 and runs it with `/S` (silent), plus `/R` to open the app again. That happens when the
+SHA-256 and runs it with `msiexec /qn` (silent), plus `REOPEN=1` to have the app open again. That happens when the
 user accepts, or when the app closes, never in the middle of a song.
 
 ## Visual identity

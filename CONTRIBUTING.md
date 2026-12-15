@@ -77,17 +77,19 @@ git push origin v1.2.0
 The release build:
 
 1. checks that the tag and `Cargo.toml` name the same version;
-2. runs the unit tests and builds the installer with
-   [cargo-packager](https://github.com/crabnebula-dev/cargo-packager);
-3. attaches `Muteify-1.2.0-setup.exe` and its SHA-256 checksum to the release (a tag pushed
-   by hand gets a new release with notes generated from merged pull requests).
+2. runs the unit tests and builds the MSI packages with
+   [cargo-packager](https://github.com/crabnebula-dev/cargo-packager), which downloads the
+   WiX Toolset;
+3. attaches `Muteify-1.2.0-x64-pt-BR.msi`, `Muteify-1.2.0-x64-en-US.msi` and their SHA-256
+   checksums to the release (a tag pushed by hand gets a new release with notes generated
+   from merged pull requests).
 
-A tag with a suffix, such as `v1.3.0-beta.1`, becomes a pre-release, which installed apps
-do not update to.
+A tag with a suffix, such as `v1.3.0-1`, becomes a pre-release, which installed apps do not
+update to. The suffix must be a number: MSI versions have no letters.
 
 Installed apps find new versions through `releases/latest` of the GitHub API
-(`src/data/updater.rs`). They need the installer asset (`*-setup.exe`) and its
-`*-setup.exe.sha256` file on the release, so keep those names. Debug builds only check when
+(`src/data/updater.rs`). They need an MSI asset (`*.msi`) and its
+`*.msi.sha256` file on the release, so keep those names. Debug builds only check when
 asked in Settings.
 
 The installer is not signed with a code-signing certificate, so Windows SmartScreen may warn

@@ -31,9 +31,8 @@ pub fn now_ms() -> i64 {
     chrono::Utc::now().timestamp_millis()
 }
 
-/// Where the library, settings and downloads live: beside the app, which is installed in
-/// `%LOCALAPPDATA%\Muteify`, so uninstalling it leaves them alone. `MUTEIFY_HOME` points tests and
-/// development runs somewhere else.
+/// Where the library, settings and downloads live, apart from the app itself, so uninstalling
+/// it leaves them alone. `MUTEIFY_HOME` points tests and development runs somewhere else.
 pub fn data_dir() -> PathBuf {
     std::env::var_os("MUTEIFY_HOME")
         .map(PathBuf::from)

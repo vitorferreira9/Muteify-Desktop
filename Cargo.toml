@@ -70,33 +70,18 @@ lto = "thin"
 codegen-units = 1
 strip = true
 
-# The installer: see README.md.
+# The installer: see docs/ARCHITECTURE.md.
 [package.metadata.packager]
 before-packaging-command = "cargo build --release"
 out-dir = "dist"
 product-name = "Muteify"
 identifier = "dev.muteify.desktop"
 publisher = "Muteify"
-category = "Music"
-formats = ["nsis"]
+formats = ["wix"]
 icons = ["installer/muteify.ico"]
-license-file = "LICENSE"
-deep-link-protocols = [{ schemes = ["muteify"], name = "Muteify" }]
 
-[package.metadata.packager.nsis]
-installer-mode = "currentUser"
-installer-icon = "installer/muteify.ico"
-languages = ["PortugueseBR", "English"]
-display-language-selector = false
-# Offered as a box to tick when uninstalling.
-appdata-paths = ['$LOCALAPPDATA\$PRODUCTNAME\Data']
-# cargo-packager 0.11 compares the registered link with a compile-time `!if`, so its
-# uninstaller never removes `muteify://`. It also leaves BUNDLEID undefined.
-preinstall-section = '''
-!define BUNDLEID "Muteify"
-Function un.onUninstSuccess
-  ReadRegStr $R7 HKCU "Software\Classes\muteify\shell\open\command" ""
-  StrCmp $R7 '"$INSTDIR\${MAINBINARYNAME}.exe" "%1"' 0 +2
-    DeleteRegKey HKCU "Software\Classes\muteify"
-FunctionEnd
-'''
+[package.metadata.packager.wix]
+template = "installer/main.wxs"
+languages = [{ identifier = "pt-BR", path = "installer/pt-BR.wxl" }, "en-US"]
+banner-path = "installer/banner.bmp"
+dialog-image-path = "installer/dialog.bmp"

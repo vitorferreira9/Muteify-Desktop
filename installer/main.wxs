@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The Windows Installer package, a template cargo-packager fills in. It installs for the
+  current user only, so neither installing nor updating asks for administrator rights.
+  Components that live in the user's profile need a registry value as their key path.
+-->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+    <Product Id="*" Name="{{product_name}}" Version="{{version}}" Manufacturer="{{manufacturer}}"
+             Language="!(loc.CargoPackagerLanguage)" UpgradeCode="81308D55-5FE3-49C8-958D-DE5386558E12">
+        <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" Platform="x64"
+                 Description="{{product_name}} {{version}}" SummaryCodepage="!(loc.CargoPackagerCodepage)" />
+        <Media Id="1" Cabinet="app.cab" EmbedCab="yes" CompressionLevel="high" />
+        <MajorUpgrade Schedule="afterInstallInitialize" AllowSameVersionUpgrades="yes"
+                      DowngradeErrorMessage="!(loc.DowngradeErrorMessage)" />
+
+        <Icon Id="ProductIcon" SourceFile="{{icon_path}}" />
+        <Property Id="ARPPRODUCTICON" Value="ProductIcon" />
+        <Property Id="ARPURLINFOABOUT" Value="https://github.com/vitorferreira9/Muteify-Desktop" />
+        <Property Id="ARPHELPLINK" Value="https://github.com/vitorferreira9/Muteify-Desktop/issues" />
+        <Property Id="ARPNOREPAIR" Value="1" />
+        <SetProperty Id="ARPINSTALLLOCATION" Value="[INSTALLDIR]" After="CostFinalize" />
+
+        <!-- An update goes where the app already is. -->
+        <Property Id="INSTALLDIR">
+            <RegistrySearch Id="PreviousFolder" Root="HKCU" Key="Software\Muteify" Name="InstallDir" Type="raw" />
+        </Property>
+
+        <Directory Id="TARGETDIR" Name="SourceDir">
+            <Directory Id="LocalAppDataFolder">
+                <Directory Id="ProgramsFolder" Name="Programs">
+                    <Directory Id="INSTALLDIR" Name="{{product_name}}" />
+                </Directory>
+            </Directory>
+            <Directory Id="ProgramMenuFolder" />
+            <Directory Id="DesktopFolder" />
+        </Directory>
+
+        <DirectoryRef Id="INSTALLDIR">
+            <Component Id="App" Guid="4E941C2C-6F0B-4959-BAD1-66471AA67A38" Win64="yes">
+                <RegistryValue Root="HKCU" Key="Software\Muteify" Name="InstallDir" Type="string" Value="[INSTALLDIR]" KeyPath="yes" />
+                <File Id="Program" Source="{{app_exe_source}}" Name="Muteify.exe" Checksum="yes" />
+                <RemoveFolder Id="RemoveAppFolder" Directory="INSTALLDIR" On="uninstall" />
+                <RemoveFolder Id="RemoveProgramsFolder" Directory="ProgramsFolder" On="uninstall" />
+            </Component>
+            <Component Id="Links" Guid="CE0156E6-C390-4F18-A55A-E047ED664CAC" Win64="yes">
+                <RegistryKey Root="HKCU" Key="Software\Classes\muteify" ForceDeleteOnUninstall="yes">
+                    <RegistryValue Type="string" Value="URL:Muteify" KeyPath="yes" />
+                    <RegistryValue Type="string" Name="URL Protocol" Value="" />
+                    <RegistryValue Key="DefaultIcon" Type="string" Value="&quot;[#Program]&quot;,0" />
+                    <RegistryValue Key="shell\open\command" Type="string" Value="&quot;[#Program]&quot; &quot;%1&quot;" />
+                </RegistryKey>
+            </Component>
+            <Component Id="StartMenuShortcut" Guid="6C57B145-1E35-489F-BFC7-430888D88270" Win64="yes">
+                <RegistryValue Root="HKCU" Key="Software\Muteify" Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
+                <Shortcut Id="StartMenu" Directory="ProgramMenuFolder" Name="{{product_name}}" Target="[#Program]" WorkingDirectory="INSTALLDIR" Icon="ProductIcon" />
+            </Component>
+            <Component Id="DesktopShortcut" Guid="D4EB6D15-F8D5-4462-A968-A300FDF93E4B" Win64="yes">
+                <RegistryValue Root="HKCU" Key="Software\Muteify" Name="DesktopShortcut" Type="integer" Value="1" KeyPath="yes" />
+                <Shortcut Id="Desktop" Directory="DesktopFolder" Name="{{product_name}}" Target="[#Program]" WorkingDirectory="INSTALLDIR" Icon="ProductIcon" />
+            </Component>
+        </DirectoryRef>
+
+        <Feature Id="Main" Title="{{product_name}}" Level="1" Absent="disallow" AllowAdvertise="no">
+            <ComponentRef Id="App" />
+            <ComponentRef Id="Links" />
+            <ComponentRef Id="StartMenuShortcut" />
+            <ComponentRef Id="DesktopShortcut" />
+        </Feature>
+
+        <Property Id="WixShellExecTarget" Value="[#Program]" />
+        <CustomAction Id="OpenApp" BinaryKey="WixCA" DllEntry="WixShellExec" Impersonate="yes" Return="ignore" />
+        <!-- The updater installs silently and passes REOPEN=1 to have the app open again. -->
+        <Property Id="REOPEN" Secure="yes" />
+        <InstallExecuteSequence>
+            <Custom Action="OpenApp" After="InstallFinalize">REOPEN = 1 AND NOT (REMOVE = "ALL")</Custom>
+        </InstallExecuteSequence>
+
+        <WixVariable Id="WixUIBannerBmp" Value="{{banner_path}}" />
+        <WixVariable Id="WixUIDialogBmp" Value="{{dialog_image_path}}" />
+        <Property Id="WIXUI_INSTALLDIR" Value="INSTALLDIR" />
+        <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="!(loc.LaunchApp)" />
+        <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+        <UIRef Id="WixUI_InstallDir" />
+        <UI>
+            <!-- The GPL does not have to be accepted to use the app: no license page. -->
+            <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="InstallDirDlg" Order="2">1</Publish>
+            <Publish Dialog="InstallDirDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" Order="2">1</Publish>
+            <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="OpenApp">WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed</Publish>
+        </UI>
+    </Product>
+</Wix>

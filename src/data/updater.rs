@@ -131,7 +131,7 @@ impl Updater {
     }
 
     fn installer(&self, release: &Release) -> PathBuf {
-        self.dir.join(format!("Muteify-{}-setup.exe", release.version))
+        self.dir.join(format!("Muteify-{}.msi", release.version))
     }
 
     async fn download(&self, release: Release) -> UpdateState {
@@ -190,11 +190,11 @@ impl Updater {
     /// opens it again. Returns whether it started; the caller then quits.
     pub fn install(&self, reopen: bool) -> bool {
         let UpdateState::Ready(release) = self.state.borrow().clone() else { return false };
-        let mut installer = std::process::Command::new(self.installer(&release));
-        // NSIS: /S is silent; /R is Muteify's own switch, to open the app when done.
-        installer.arg("/S");
+        let mut installer = std::process::Command::new("msiexec");
+        installer.arg("/i").arg(self.installer(&release)).args(["/qn", "/norestart"]);
+        // Muteify's own property, read by `installer/main.wxs`.
         if reopen {
-            installer.arg("/R");
+            installer.arg("REOPEN=1");
         }
         match installer.spawn() {
             Ok(_) => {
@@ -223,7 +223,8 @@ fn to_release(release: GitHubRelease) -> Option<Release> {
         return None;
     }
     version_code(&release.tag_name)?;
-    let installer = release.assets.iter().find(|a| a.name.ends_with("-setup.exe"))?;
+    // One per language, which only the installer's own pages show: any of them updates the app.
+    let installer = release.assets.iter().find(|a| a.name.ends_with(".msi"))?;
     let checksum = release.assets.iter().find(|a| a.name == format!("{}.sha256", installer.name))?;
     Some(Release {
         version: release.tag_name.trim_start_matches('v').to_string(),
@@ -255,7 +256,7 @@ fn release_notes(markdown: &str) -> Vec<String> {
         .collect()
 }
 
-/// Hex SHA-256 from a `sha256sum` line such as "ab12…  Muteify-1.2.3-setup.exe".
+/// Hex SHA-256 from a `sha256sum` line such as "ab12…  Muteify-1.2.3.msi".
 fn parse_checksum(text: &str) -> Option<String> {
     let hash = text.split_whitespace().next()?.to_lowercase();
     (hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit())).then_some(hash)
@@ -297,7 +298,7 @@ mod tests {
             assets: names.iter().map(|n| Asset { name: n.to_string(), browser_download_url: n.to_string(), size: 1 }).collect(),
         };
         assert!(to_release(release(&["Muteify-9.0.0.apk", "Muteify-9.0.0.apk.sha256"])).is_none());
-        assert!(to_release(release(&["Muteify-9.0.0-setup.exe"])).is_none());
-        assert!(to_release(release(&["Muteify-9.0.0-setup.exe", "Muteify-9.0.0-setup.exe.sha256"])).is_some());
+        assert!(to_release(release(&["Muteify-9.0.0-en-US.msi"])).is_none());
+        assert!(to_release(release(&["Muteify-9.0.0-en-US.msi", "Muteify-9.0.0-en-US.msi.sha256"])).is_some());
     }
 }

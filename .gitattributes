@@ -2,9 +2,11 @@
 *.ps1 text eol=crlf
 *.png binary
 *.ico binary
+*.bmp binary
 *.ttf binary
 
 # GitHub language bar: count config and script files too, not only Rust
+*.wxs  linguist-detectable linguist-language=XML
 *.xml  linguist-detectable
 *.yml  linguist-detectable
 *.json linguist-detectable
