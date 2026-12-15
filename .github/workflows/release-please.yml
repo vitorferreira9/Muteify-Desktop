@@ -1,0 +1,36 @@
+name: Release Please
+
+# On every push to main, Release Please keeps a "chore(main): release x.y.z" pull request
+# up to date with the next version and changelog, read from Conventional Commits
+# (feat: bumps the minor version, fix: the patch). Merging that pull request tags the
+# release, and the release workflow then builds and attaches the installer. Installed
+# copies of Muteify find it through the GitHub API and update themselves.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    outputs:
+      created: ${{ steps.release.outputs.release_created }}
+      tag: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - uses: googleapis/release-please-action@v4
+        id: release
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  # A tag created with the workflow token does not start other workflows, so the
+  # installer is built here instead of by the tag push.
+  publish:
+    needs: release-please
+    if: needs.release-please.outputs.created == 'true'
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.release-please.outputs.tag }}

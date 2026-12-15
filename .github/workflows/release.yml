@@ -1,0 +1,77 @@
+name: Release
+
+# Builds and publishes the Windows installer of a release. Release Please calls it after
+# merging its release pull request (see release-please.yml); pushing a tag such as
+# v1.2.3 (or v1.2.3-beta.1 for a pre-release) by hand does the same.
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_call:
+    inputs:
+      tag:
+        description: Tag to build, such as v1.2.3
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  release:
+    name: Build installer and publish
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Read version from tag
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          VERSION="${TAG#v}"
+          CRATE=$(cargo metadata --no-deps --format-version 1 --locked | jq -r '.packages[0].version' | tr -d '\r')
+          if [ "$VERSION" != "$CRATE" ]; then
+            echo "::error::The tag says $VERSION and Cargo.toml says $CRATE."
+            exit 1
+          fi
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Unit tests
+        run: cargo test --locked
+
+      - name: Install cargo-packager
+        run: command -v cargo-packager || cargo install cargo-packager --locked --version 0.11.8
+
+      - name: Build installer
+        run: cargo packager --release
+
+      - name: Prepare assets
+        run: |
+          mkdir assets-release
+          cp dist/Muteify_*-setup.exe "assets-release/Muteify-$VERSION-setup.exe"
+          (cd assets-release && sha256sum "Muteify-$VERSION-setup.exe" | tr -d '*' > "Muteify-$VERSION-setup.exe.sha256")
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Release Please has already created the release with its changelog: attach the
+          # installer. A tag pushed by hand has none yet: create it with generated notes.
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" assets-release/* --clobber
+          else
+            FLAGS=(--title "Muteify $VERSION" --generate-notes --verify-tag)
+            [[ "$VERSION" == *-* ]] && FLAGS+=(--prerelease)
+            gh release create "$TAG" assets-release/* "${FLAGS[@]}"
+          fi

@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Build and test
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Unit tests
+        run: cargo test --locked
+        env:
+          RUSTFLAGS: -D warnings
+
+      - name: Debug build
+        run: cargo build --locked
+        env:
+          RUSTFLAGS: -D warnings
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: muteify-debug-exe
+          path: target/debug/Muteify.exe
+          retention-days: 14

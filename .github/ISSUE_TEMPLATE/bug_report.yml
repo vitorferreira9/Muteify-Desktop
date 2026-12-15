@@ -1,0 +1,38 @@
+name: Bug report
+description: Something in Muteify does not work as expected.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Import https://open.spotify.com/playlist/...
+        2. Tap play
+        3. ...
+  - type: input
+    id: version
+    attributes:
+      label: Muteify version
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: "Windows 11 25H2"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: "Optional: `%LOCALAPPDATA%\\Muteify\\Data\\muteify.log` or screenshots. Remove anything personal first."

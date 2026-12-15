@@ -1,0 +1,12 @@
+# Groups the auto-generated release notes by pull request label.
+changelog:
+  exclude:
+    labels: [ignore-for-release]
+    authors: [dependabot]
+  categories:
+    - title: New features
+      labels: [feature, enhancement]
+    - title: Bug fixes
+      labels: [bug, fix]
+    - title: Other changes
+      labels: ["*"]
