@@ -1,0 +1,102 @@
+[package]
+name = "muteify"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+description = "Muteify for Windows: your music library, playlists and player"
+license = "GPL-3.0-only"
+repository = "https://github.com/vitorferreira9/Muteify-Desktop"
+publish = false
+
+[[bin]]
+name = "Muteify"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+arboard = "3"
+axum = { version = "0.8", features = ["ws"] }
+base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+dioxus = { version = "0.7.10", default-features = false, features = ["desktop", "lib", "launch"] }
+dirs = "6"
+flate2 = "1"
+futures-util = "0.3"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
+log = "0.4"
+open = "5"
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+rand = "0.9"
+raw-window-handle = "0.6"
+regex = "1"
+reqwest = { version = "0.12", default-features = false, features = ["native-tls", "json", "gzip", "brotli", "stream", "charset", "http2"] }
+rfd = "0.15"
+roxmltree = "0.20"
+rqrr = "0.10"
+rusqlite = { version = "0.37", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+simplelog = "0.12"
+souvlaki = { version = "0.8", default-features = false, features = ["use_zbus"] }
+sys-locale = "0.3"
+tokio = { version = "1", features = ["full"] }
+tokio-util = { version = "0.7", features = ["io"] }
+unicode-normalization = "0.1"
+url = "2"
+urlencoding = "2"
+
+[target.'cfg(windows)'.dependencies]
+# The version wry uses.
+webview2-com = "0.38.2"
+windows = { version = "0.61", features = [
+  "Networking_Connectivity", "Win32_Foundation", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging",
+  "Win32_Storage_FileSystem", "Win32_Media_Audio", "Win32_System_Com", "Win32_System_Com_StructuredStorage",
+  "Win32_System_Variant", "Win32_Devices_FunctionDiscovery", "Win32_UI_Shell_PropertiesSystem",
+] }
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
+[profile.dev]
+opt-level = 1
+debug = "line-tables-only"
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
+
+# The installer: see README.md.
+[package.metadata.packager]
+before-packaging-command = "cargo build --release"
+out-dir = "dist"
+product-name = "Muteify"
+identifier = "dev.muteify.desktop"
+publisher = "Muteify"
+category = "Music"
+formats = ["nsis"]
+icons = ["installer/muteify.ico"]
+license-file = "LICENSE"
+deep-link-protocols = [{ schemes = ["muteify"], name = "Muteify" }]
+
+[package.metadata.packager.nsis]
+installer-mode = "currentUser"
+installer-icon = "installer/muteify.ico"
+languages = ["PortugueseBR", "English"]
+display-language-selector = false
+# Offered as a box to tick when uninstalling.
+appdata-paths = ['$LOCALAPPDATA\$PRODUCTNAME\Data']
+# cargo-packager 0.11 compares the registered link with a compile-time `!if`, so its
+# uninstaller never removes `muteify://`. It also leaves BUNDLEID undefined.
+preinstall-section = '''
+!define BUNDLEID "Muteify"
+Function un.onUninstSuccess
+  ReadRegStr $R7 HKCU "Software\Classes\muteify\shell\open\command" ""
+  StrCmp $R7 '"$INSTDIR\${MAINBINARYNAME}.exe" "%1"' 0 +2
+    DeleteRegKey HKCU "Software\Classes\muteify"
+FunctionEnd
+'''

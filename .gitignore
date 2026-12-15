@@ -1,0 +1,10 @@
+/target
+/dist
+.idea/
+.vscode/
+.DS_Store
+
+# Never commit keys or local settings.
+*.pfx
+*.p12
+.env
