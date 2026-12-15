@@ -1,0 +1,105 @@
+//! Settings, kept as one JSON file. Every change is written at once and announced to the UI.
+
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+use tokio::sync::watch;
+
+const MAX_RECENT_SEARCHES: usize = 8;
+
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Preferences {
+    pub onboarding_done: bool,
+    pub display_name: String,
+    /// Download new versions from GitHub and install them when the app is idle.
+    pub auto_update: bool,
+    /// When the queue ends, keep playing songs like the last one.
+    pub autoplay: bool,
+    /// Download offline playlists only on networks that are not metered.
+    pub download_wifi_only: bool,
+    /// Searches that led to a song, latest first.
+    pub recent_searches: Vec<String>,
+    /// The country whose charts Explore shows; None until the user picks one.
+    pub explore_country: Option<String>,
+    pub last_update_check: i64,
+    /// The copied link offered last, so that none is offered twice.
+    pub last_link: Option<String>,
+    /// Language tag, empty to follow the system.
+    pub language: String,
+    pub volume: f64,
+    /// Window size in logical pixels, as the user left it.
+    pub window: Option<(f64, f64)>,
+    pub maximized: bool,
+    /// Whether the side panel (what plays now, the queue) is open.
+    pub panel: bool,
+    /// The library on the left shows only covers.
+    pub library_collapsed: bool,
+}
+
+impl Default for Preferences {
+    fn default() -> Self {
+        Self {
+            onboarding_done: false,
+            display_name: String::new(),
+            auto_update: true,
+            autoplay: true,
+            download_wifi_only: false,
+            recent_searches: Vec::new(),
+            explore_country: None,
+            last_update_check: 0,
+            last_link: None,
+            language: String::new(),
+            volume: 1.0,
+            window: None,
+            maximized: false,
+            panel: true,
+            library_collapsed: false,
+        }
+    }
+}
+
+pub struct PrefsStore {
+    file: PathBuf,
+    state: watch::Sender<Preferences>,
+}
+
+impl PrefsStore {
+    pub fn open(file: PathBuf) -> Self {
+        let saved = std::fs::read_to_string(&file).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+        Self { file, state: watch::Sender::new(saved) }
+    }
+    pub fn get(&self) -> Preferences {
+        self.state.borrow().clone()
+    }
+    pub fn watch(&self) -> watch::Receiver<Preferences> {
+        self.state.subscribe()
+    }
+    pub fn edit(&self, change: impl FnOnce(&mut Preferences)) {
+        let changed = self.state.send_if_modified(|p| {
+            let before = p.clone();
+            change(p);
+            *p != before
+        });
+        if !changed {
+            return;
+        }
+        let text = serde_json::to_string_pretty(&*self.state.borrow()).expect("serializable");
+        // Written aside and renamed, so a crash never leaves half a file.
+        let temp = self.file.with_extension("tmp");
+        if let Err(e) = std::fs::write(&temp, text).and_then(|()| std::fs::rename(&temp, &self.file)) {
+            log::error!("could not save preferences: {e}");
+        }
+    }
+    /// Puts `query` first in the recent searches, once.
+    pub fn add_recent_search(&self, query: &str) {
+        let query = query.trim().to_string();
+        if query.is_empty() {
+            return;
+        }
+        self.edit(|p| {
+            p.recent_searches.retain(|s| s.to_lowercase() != query.to_lowercase());
+            p.recent_searches.insert(0, query);
+            p.recent_searches.truncate(MAX_RECENT_SEARCHES);
+        });
+    }
+}
