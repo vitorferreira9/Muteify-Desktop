@@ -1,0 +1,56 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Muteify</title>
+<style>html,body,#player{margin:0;width:100%;height:100%;background:#000;overflow:hidden}</style>
+<div id="player"></div>
+<script>
+// The official YouTube embedded player. It lives in a page of its own, served over HTTP,
+// because YouTube refuses to play inside a page without a web address. `player.js` in the
+// app's window sends it commands and gets its events.
+let player, ready = false, wanted = null, token = 0, fresh = false;
+const tell = (message) => parent.postMessage({ muteify: true, ...message, token }, "*");
+
+function run(c) {
+  if (c.op === "volume") return player.setVolume(Math.round(c.value * 100));
+  if (c.op === "video") {
+    token = c.token;
+    fresh = true;
+    const video = { videoId: c.id, startSeconds: c.start, suggestedQuality: "small" };
+    return c.play ? player.loadVideoById(video) : player.cueVideoById(video);
+  }
+  if (c.op === "play") player.playVideo();
+  if (c.op === "pause") player.pauseVideo();
+  if (c.op === "stop") player.stopVideo();
+  if (c.op === "seek") player.seekTo(c.to, true);
+}
+
+const pending = [];
+addEventListener("message", (e) => {
+  if (e.source !== parent) return;
+  if (ready) run(e.data); else pending.push(e.data);
+});
+
+function onYouTubeIframeAPIReady() {
+  player = new YT.Player("player", {
+    width: "100%", height: "100%",
+    playerVars: { autoplay: 0, controls: 0, disablekb: 1, fs: 0, rel: 0, iv_load_policy: 3, widget_referrer: "https://com.muteify.app", cc_load_policy: 0, playsinline: 1, origin: location.origin },
+    events: {
+      onReady() { ready = true; pending.splice(0).forEach(run); },
+      onStateChange({ data }) {
+        // Right after a load, the pause or end still belongs to the video before.
+        if (fresh && (data === 2 || data === 0)) return;
+        if (data === 1 || data === 3) fresh = false;
+        const event = { 0: "ended", 1: "playing", 2: "paused", 3: "buffering" }[data];
+        if (event) tell({ event });
+      },
+      onError({ data }) { tell({ event: "error", code: data }); },
+    },
+  });
+}
+
+setInterval(() => {
+  if (ready && !fresh && player.getPlayerState() === 1) tell({ event: "time", at: player.getCurrentTime() || 0, duration: player.getDuration() || 0 });
+}, 250);
+</script>
+<script src="https://www.youtube.com/iframe_api"></script>
