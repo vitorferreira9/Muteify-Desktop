@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.2.0](https://github.com/vitorferreira9/Muteify-Desktop/compare/v0.1.0...v0.2.0) (2026-12-15)
+
+
+### Features
+
+* choose the folder songs are downloaded to ([805d596](https://github.com/vitorferreira9/Muteify-Desktop/commit/805d5966b58d5c30ffd86ce02e542539ce45034a))
+* color the playing panel with the cover ([805d596](https://github.com/vitorferreira9/Muteify-Desktop/commit/805d5966b58d5c30ffd86ce02e542539ce45034a))
+* drag playlists into folders ([805d596](https://github.com/vitorferreira9/Muteify-Desktop/commit/805d5966b58d5c30ffd86ce02e542539ce45034a))
+* microphone icon for lyrics and carousel arrows in the top right corner ([805d596](https://github.com/vitorferreira9/Muteify-Desktop/commit/805d5966b58d5c30ffd86ce02e542539ce45034a))
+* redesign the window, panels and library for the desktop ([805d596](https://github.com/vitorferreira9/Muteify-Desktop/commit/805d5966b58d5c30ffd86ce02e542539ce45034a))
+* remove QR code scanning ([805d596](https://github.com/vitorferreira9/Muteify-Desktop/commit/805d5966b58d5c30ffd86ce02e542539ce45034a))
+* resize the library and the panel on the right ([805d596](https://github.com/vitorferreira9/Muteify-Desktop/commit/805d5966b58d5c30ffd86ce02e542539ce45034a))
+* save, previous, play and next buttons on the taskbar thumbnail ([805d596](https://github.com/vitorferreira9/Muteify-Desktop/commit/805d5966b58d5c30ffd86ce02e542539ce45034a))
+* window controls in the style of macOS ([805d596](https://github.com/vitorferreira9/Muteify-Desktop/commit/805d5966b58d5c30ffd86ce02e542539ce45034a))
+
+
+### Bug Fixes
+
+* publish a single installer ([c8155ed](https://github.com/vitorferreira9/Muteify-Desktop/commit/c8155ed71d6481c5a704d98d152788c63896d43f))
+
 ## 0.1.0 (2026-12-15)
 
 
