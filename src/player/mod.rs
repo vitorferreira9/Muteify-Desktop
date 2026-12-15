@@ -4,3 +4,4 @@ pub mod controller;
 pub mod media;
 pub mod outputs;
 pub mod queue;
+pub mod taskbar;

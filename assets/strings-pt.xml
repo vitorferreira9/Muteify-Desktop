@@ -180,7 +180,7 @@
     <string name="library_empty_title">Nenhuma playlist ainda</string>
     <string name="library_empty_message">Importe uma lista de músicas para começar.</string>
     <string name="folder_empty_title">Pasta vazia</string>
-    <string name="folder_empty_message">Use o menu ⋮ de uma playlist e escolha \"Mover para pasta\".</string>
+    <string name="folder_empty_message">Arraste uma playlist até a pasta, ou clique nela com o botão direito e escolha \"Mover para pasta\".</string>
     <string name="albums_empty_title">Nenhum álbum</string>
     <string name="albums_empty_message">Álbuns aparecem quando as músicas importadas trazem essa informação.</string>
     <string name="favorites_empty_title">Sem favoritos</string>
@@ -399,8 +399,6 @@
     <string name="duration_minutes">%1$d min</string>
     <!-- Compartilhar playlist por link ou QR code, e abrir um -->
     <string name="share_playlist">Compartilhar</string>
-    <string name="import_scan_title">Ler QR code</string>
-    <string name="import_scan_detail">De uma imagem copiada ou de um arquivo</string>
     <string name="share_title">Compartilhar %1$s</string>
     <string name="share_qr">QR code da playlist</string>
     <string name="share_how">Escaneie com a câmera do celular, ou copie o código e cole em Importar no Muteify.</string>
@@ -430,7 +428,16 @@
     <string name="error_share_link_no_songs">Nenhuma música deste código foi encontrada.</string>
     <!-- Desktop only -->
     <string name="import_how_step3_desktop">Escolha Copiar link e volte aqui</string>
-    <string name="import_scan_none">Nenhum QR code do Muteify nessa imagem.</string>
+    <string name="settings_download_folder">Pasta dos downloads</string>
+    <string name="settings_download_folder_reset">Voltar à pasta padrão</string>
+    <string name="settings_download_folder_moving">Movendo as músicas…</string>
+    <string name="settings_download_folder_error">Não foi possível usar essa pasta. Escolha outra.</string>
+    <string name="window_minimize">Minimizar</string>
+    <string name="window_maximize">Maximizar</string>
+    <string name="window_restore">Restaurar</string>
+    <string name="carousel_previous">Anteriores</string>
+    <string name="carousel_next">Próximos</string>
+    <string name="resize_hint">Arraste para mudar a largura. Clique duas vezes para voltar ao padrão.</string>
     <string name="volume">Volume</string>
     <string name="action_forward">Avançar</string>
     <string name="library_yours">Sua biblioteca</string>

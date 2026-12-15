@@ -34,6 +34,12 @@ pub struct Preferences {
     pub panel: bool,
     /// The library on the left shows only covers.
     pub library_collapsed: bool,
+    /// Widths in logical pixels the user gave the library and the side panel; None follows the
+    /// window.
+    pub library_width: Option<f64>,
+    pub panel_width: Option<f64>,
+    /// Where downloaded songs are kept; None is the app's own folder.
+    pub download_dir: Option<PathBuf>,
 }
 
 impl Default for Preferences {
@@ -54,6 +60,9 @@ impl Default for Preferences {
             maximized: false,
             panel: true,
             library_collapsed: false,
+            library_width: None,
+            panel_width: None,
+            download_dir: None,
         }
     }
 }

@@ -16,6 +16,7 @@ mod state;
 
 use dioxus::desktop::tao::event::{Event as TaoEvent, WindowEvent};
 use dioxus::desktop::tao::platform::windows::WindowExtWindows;
+use dioxus::desktop::tao::window::ResizeDirection;
 use dioxus::desktop::{use_wry_event_handler, window, LogicalSize};
 use dioxus::prelude::*;
 use serde::Deserialize;
@@ -35,9 +36,12 @@ use crate::data::{explore, share, youtube};
 use crate::player::controller::Event as PlayerEvent;
 use crate::player::media::Media;
 use crate::player::outputs;
+use crate::player::queue::Status;
+use crate::player::taskbar::{Press, Shown, Taskbar};
 
 const STYLE: &str = include_str!("../../assets/style.css");
 const GESTURES: &str = include_str!("../../assets/app.js");
+const WINDOW: &str = include_str!("../../assets/window.js");
 const PLAYER: &str = include_str!("../../assets/player.js");
 
 /// Window size in logical pixels, to open with the same one next time.
@@ -57,6 +61,11 @@ pub fn leave() -> ! {
     app().player.save();
     app().updater.install_on_exit();
     std::process::exit(0)
+}
+
+/// [`leave`] for an event handler, which has to return something.
+fn quit() {
+    leave()
 }
 
 /// Installs the downloaded update; the installer opens the app again.
@@ -100,7 +109,8 @@ pub fn Root() -> Element {
     });
     use_player();
     use_media_keys();
-    use_window_size();
+    use_taskbar();
+    let maximized = use_window_size();
     let ready = use_memo(|| PREFS.read().onboarding_done);
     let language = use_memo(|| PREFS.read().language.clone());
     use_effect(move || {
@@ -112,6 +122,7 @@ pub fn Root() -> Element {
         style { "{font}" }
         style { "{STYLE}" }
         div { class: "player-host", "aria-hidden": "true" }
+        WindowControls { maximized: maximized() }
         // Another language draws every screen again.
         for tag in [language()] {
             Fragment { key: "{tag}",
@@ -188,13 +199,64 @@ fn use_media_keys() {
     });
 }
 
-fn use_window_size() {
+/// Keeps the buttons of the window's thumbnail, in the taskbar, in line with the player.
+fn use_taskbar() {
+    let liked = player::use_playing_liked();
+    let shown = use_memo(move || {
+        let state = PLAYBACK.read();
+        let song = state.current();
+        Shown {
+            song: song.is_some(),
+            can_save: song.is_some_and(|s| !s.episode),
+            saved: liked(),
+            playing: !matches!(state.status, Status::Paused | Status::Idle),
+            has_next: state.has_next(),
+        }
+    });
+    let mut taskbar = use_hook(|| CopyValue::new(None::<Taskbar>));
+    use_future(move || async move {
+        let Some((attached, mut presses)) = Taskbar::new(window().window.hwnd() as *mut c_void) else { return };
+        taskbar.set(Some(attached));
+        if let Some(taskbar) = taskbar.write().as_mut() {
+            taskbar.show(shown());
+        }
+        while let Some(press) = presses.recv().await {
+            match press {
+                Press::Save => player::like_playing(!liked()),
+                Press::Previous => app().player.previous(true),
+                Press::Toggle => app().player.toggle(),
+                Press::Next => app().player.next(),
+                Press::Created => {
+                    if let Some(taskbar) = taskbar.write().as_mut() {
+                        taskbar.add(shown());
+                    }
+                }
+            }
+        }
+    });
+    use_effect(move || {
+        // The names of the buttons follow the language.
+        let _ = PREFS.read();
+        let shown = shown();
+        if let Some(taskbar) = taskbar.write().as_mut() {
+            taskbar.show(shown);
+        }
+    });
+}
+
+/// Follows the window's size; returns whether it is maximized.
+fn use_window_size() -> Signal<bool> {
     let window = window();
+    let mut maximized = use_signal(|| window.window.is_maximized());
     use_hook(|| MAXIMIZED.store(window.window.is_maximized(), Ordering::Relaxed));
     use_wry_event_handler(move |event, _| {
         if let TaoEvent::WindowEvent { event: WindowEvent::Resized(size), .. } = event {
             if size.width > 0 && !window.window.is_minimized() {
-                MAXIMIZED.store(window.window.is_maximized(), Ordering::Relaxed);
+                let now = window.window.is_maximized();
+                MAXIMIZED.store(now, Ordering::Relaxed);
+                if *maximized.peek() != now {
+                    maximized.set(now);
+                }
             }
             if !window.window.is_maximized() && !window.window.is_minimized() && size.width > 0 {
                 let size: LogicalSize<f64> = size.to_logical(window.window.scale_factor());
@@ -202,6 +264,42 @@ fn use_window_size() {
             }
         }
     });
+    maximized
+}
+
+/// Close, minimize and maximize, on the left as on a Mac, and what moves the window. They stay
+/// above dialogs, so the window can always be closed.
+#[component]
+fn WindowControls(maximized: bool) -> Element {
+    use_future(|| async {
+        let mut moves = document::eval(WINDOW);
+        while let Ok(action) = moves.recv::<String>().await {
+            match action.as_str() {
+                "drag" => window().drag(),
+                _ => window().toggle_maximized(),
+            }
+        }
+    });
+    let zoom = t(if maximized { "window_restore" } else { "window_maximize" });
+    rsx! {
+        // Windows resizes from the other edges by itself; the web view covers this one.
+        if !maximized {
+            div { class: "window-edge", onmousedown: move |_| { let _ = window().window.drag_resize_window(ResizeDirection::North); } }
+        }
+        div { class: "lights",
+            button { class: "light red", "aria-label": t("action_close"), title: t("action_close"), onclick: move |_| quit(),
+                svg { view_box: "0 0 12 12", path { d: "m3.7 3.7 4.6 4.6m0-4.6-4.6 4.6" } }
+            }
+            button { class: "light yellow", "aria-label": t("window_minimize"), title: t("window_minimize"), onclick: move |_| window().window.set_minimized(true),
+                svg { view_box: "0 0 12 12", path { d: "M2.8 6h6.4" } }
+            }
+            button { class: "light green", "aria-label": "{zoom}", title: "{zoom}", onclick: move |_| window().toggle_maximized(),
+                svg { view_box: "0 0 12 12",
+                    path { class: "solid", d: if maximized { "M5.6 2.4v3.2H2.4zM6.4 9.6V6.4h3.2z" } else { "M3.2 4.6v4.2h4.2zM4.6 3.2h4.2v4.2z" } }
+                }
+            }
+        }
+    }
 }
 
 /// Country names come from the web view, which knows them in every language.
@@ -232,6 +330,12 @@ enum Gesture {
     Previous,
     Focus,
     Move { list: String, from: usize, to: usize },
+    /// A playlist dropped on a folder, or out of it.
+    File { playlist: i64, folder: Option<i64> },
+    /// The width given to the library or the side panel; None goes back to the default.
+    Resize { side: String, width: Option<f64> },
+    /// The library made so narrow that only its covers fit.
+    Collapse,
 }
 
 fn on_gesture(gesture: Gesture, mut offer: Signal<Option<importer::Offer>>) {
@@ -251,6 +355,16 @@ fn on_gesture(gesture: Gesture, mut offer: Signal<Option<importer::Offer>>) {
                 offer.set(Some(found));
             }
         }
+        Gesture::File { playlist, folder } => change(app().library.move_to_folder(playlist, folder)),
+        Gesture::Resize { side, width } => app().prefs.edit(|p| {
+            if side == "library" {
+                p.library_width = width;
+                p.library_collapsed = false;
+            } else {
+                p.panel_width = width;
+            }
+        }),
+        Gesture::Collapse => app().prefs.edit(|p| p.library_collapsed = true),
         Gesture::Move { list, from, to } => {
             if list == "queue" {
                 let first = PLAYBACK.peek().index + 1;
@@ -319,12 +433,17 @@ fn Shell() -> Element {
     let top = nav.top();
     let playing = PLAYBACK.read().current().is_some();
     let panel = PANEL().filter(|_| playing);
-    let collapsed = PREFS.read().library_collapsed;
+    let prefs = PREFS.read();
+    let collapsed = prefs.library_collapsed;
+    // Written even when there is none: a style left out stays on the element.
+    let width = |name: &str, width: Option<f64>| format!("--{name}-w:{};", width.map_or("initial".into(), |w| format!("{w}px")));
+    let widths = width("library", prefs.library_width) + &width("panel", prefs.panel_width);
     rsx! {
         div { class: "app",
             TopBar {}
-            div { class: if collapsed { "body mini-lib" } else { "body" },
+            div { class: if collapsed { "body mini-lib" } else { "body" }, style: "{widths}",
                 library::Sidebar { collapsed }
+                div { class: "grip", "data-grip": "library", title: t("resize_hint") }
                 main { class: "main",
                     for (id, route) in nav.pages() {
                         div { key: "{id}", class: if id == top { "screen" } else { "screen hidden" },
@@ -332,7 +451,10 @@ fn Shell() -> Element {
                         }
                     }
                 }
-                if let Some(panel) = panel { player::SidePanel { panel } }
+                if let Some(panel) = panel {
+                    player::SidePanel { panel }
+                    div { class: "grip", "data-grip": "panel", title: t("resize_hint") }
+                }
             }
             player::PlayerBar {}
             importer::CopiedPrompt { offer }
@@ -368,7 +490,7 @@ fn TopBar() -> Element {
     let on = |tab: Tab| *nav.current() == Route::Root(tab);
     let name = PREFS.read().display_name.clone();
     rsx! {
-        header { class: "top",
+        header { class: "top", "data-window-bar": "",
             div { class: "row g4 side-l",
                 IconBtn { shape: O_KEYBOARD_ARROW_LEFT, label: t("action_back"), class: "top-btn", disabled: !nav.can_back(), onclick: move |_| NAV.write().back() }
                 IconBtn { shape: O_KEYBOARD_ARROW_RIGHT, label: t("action_forward"), class: "top-btn", disabled: !nav.can_forward(), onclick: move |_| NAV.write().forward() }
@@ -431,7 +553,7 @@ fn Onboarding() -> Element {
         });
     };
     rsx! {
-        div { class: "onboarding",
+        div { class: "onboarding", "data-window-bar": "",
             div { class: "col g24", style: "width:100%;max-width:420px;margin:0 auto",
                 div { class: "row g12",
                     {logo(None, 48)}

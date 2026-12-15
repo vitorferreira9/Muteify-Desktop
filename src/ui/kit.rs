@@ -148,7 +148,8 @@ pub fn Chip(label: String, on: bool, onclick: EventHandler<()>, #[props(default)
 
 #[component]
 pub fn Favorite(on: bool, onclick: EventHandler<()>, #[props(default = 24)] size: u32, #[props(default = "icon-btn small".to_string(), into)] class: String) -> Element {
-    let style: &'static str = if on { "color:var(--lime)" } else { "" };
+    // A style left out stays on the element, so it is undone instead.
+    let style: &'static str = if on { "color:var(--lime)" } else { "color:revert-layer" };
     rsx! {
         IconBtn {
             shape: if on { F_FAVORITE } else { O_FAVORITE_BORDER },
@@ -224,13 +225,14 @@ pub fn screen_title(title: String) -> Element {
 }
 
 #[component]
-pub fn Section(title: String, #[props(default)] action: Option<(String, EventHandler<()>)>, #[props(default)] list: bool) -> Element {
+pub fn Section(title: String, #[props(default)] action: Option<(String, EventHandler<()>)>, #[props(default)] list: bool, children: Element) -> Element {
     rsx! {
         div { class: if list { "section list-section" } else { "section" },
             h2 { class: "title-l", "{title}" }
             if let Some((label, run)) = action {
                 button { class: "label-l", onclick: move |_| run.call(()), "{label}" }
             }
+            {children}
         }
     }
 }
@@ -356,6 +358,21 @@ pub fn value_text(text: String) -> Element {
 #[component]
 pub fn Carousel(title: String, #[props(default)] action: Option<(String, EventHandler<()>)>, #[props(default)] error: Option<String>, children: Element) -> Element {
     let mut strip = use_signal(|| None::<std::rc::Rc<MountedData>>);
+    // Whether there is something before and after what shows; the arrows follow it.
+    let mut room = use_signal(|| (false, false));
+    let mut look = move |at: f64, width: f64, all: f64| {
+        let now = (at > 1.0, at + width < all - 1.0);
+        if *room.peek() != now {
+            room.set(now);
+        }
+    };
+    let measure = move || {
+        spawn(async move {
+            let Some(strip) = strip.peek().clone() else { return };
+            let (Ok(at), Ok(area), Ok(all)) = (strip.get_scroll_offset().await, strip.get_client_rect().await, strip.get_scroll_size().await) else { return };
+            look(at.x, area.width(), all.width);
+        });
+    };
     let turn = move |forward: f64| {
         spawn(async move {
             let Some(strip) = strip.peek().clone() else { return };
@@ -365,15 +382,24 @@ pub fn Carousel(title: String, #[props(default)] action: Option<(String, EventHa
         });
     };
     rsx! {
-        section { class: "col g12",
-            Section { title, action }
+        // Measured again when pointed at: its covers may have changed since.
+        section { class: "col g12", onmouseenter: move |_| measure(),
+            Section { title, action,
+                if room() != (false, false) {
+                    div { class: "turns",
+                        button { class: "arrow prev", disabled: !room().0, "aria-label": t("carousel_previous"), title: t("carousel_previous"), onclick: move |_| turn(-1.0), {icon(F_KEYBOARD_ARROW_RIGHT, 20)} }
+                        button { class: "arrow", disabled: !room().1, "aria-label": t("carousel_next"), title: t("carousel_next"), onclick: move |_| turn(1.0), {icon(F_KEYBOARD_ARROW_RIGHT, 20)} }
+                    }
+                }
+            }
             if let Some(error) = error {
                 div { class: "px body-s err", "{error}" }
             }
-            div { class: "carousel-wrap",
-                button { class: "arrow prev", tabindex: "-1", "aria-hidden": "true", onclick: move |_| turn(-1.0), {icon(F_KEYBOARD_ARROW_RIGHT, 24)} }
-                div { class: "carousel", onmounted: move |e| strip.set(Some(e.data())), {children} }
-                button { class: "arrow next", tabindex: "-1", "aria-hidden": "true", onclick: move |_| turn(1.0), {icon(F_KEYBOARD_ARROW_RIGHT, 24)} }
+            div { class: "carousel",
+                onmounted: move |e| strip.set(Some(e.data())),
+                onresize: move |_| measure(),
+                onscroll: move |e| look(e.scroll_left(), e.client_width() as f64, e.scroll_width() as f64),
+                {children}
             }
         }
     }
@@ -433,6 +459,9 @@ pub fn Row(
     #[props(default)] onclick: Option<EventHandler<()>>,
     #[props(default)] onmenu: Option<EventHandler<()>>,
     #[props(default)] drag: bool,
+    /// A playlist that can be dragged to a folder, and a folder that takes it.
+    #[props(default)] playlist: Option<i64>,
+    #[props(default)] folder: Option<i64>,
     #[props(default)] faded: bool,
     /// A song: plays with a double click, or with the button that shows when pointed at.
     /// Anything else opens with one click.
@@ -468,7 +497,9 @@ pub fn Row(
             "aria-label": if onclick.is_some() { "{title}, {subtitle}" },
             title: if !song { "{title}" },
             "data-drag": if drag { "1" },
-            style: if faded { "opacity:.55" },
+            "data-playlist": playlist,
+            "data-folder": folder,
+            style: if faded { "opacity:.55" } else { "opacity:1" },
             onclick: move |_| if !song { run() },
             ondoubleclick: move |_| if song { run() },
             oncontextmenu: move |_| {

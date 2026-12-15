@@ -161,14 +161,15 @@ one sends its link through the pipe and exits. The installer registers `muteify:
 ## Installer and updates
 
 `cargo packager --release` reads `[package.metadata.packager]` in `Cargo.toml` and
-fills in `installer/main.wxs`, once per language. cargo-packager's own MSI template installs
+fills in `installer/main.wxs`. There is one package, with its pages in Portuguese; the app
+carries every language itself. cargo-packager's own MSI template installs
 for the whole computer, which needs administrator rights and would stop silent updates, so
 the project has its own:
 
 - It installs for the current user, in `%LOCALAPPDATA%\Programs\Muteify` or the folder the
   user picks, and creates the shortcuts and the `muteify://` link.
 - The `UpgradeCode` must never change: it is how a new version finds and replaces the
-  installed one, in either language. An older version does not replace a newer one.
+  installed one, in any language. An older version does not replace a newer one.
 - The app's data is in another folder, so uninstalling keeps it.
 
 `updater.rs` reads `releases/latest` of this repository when the window gets the focus, at

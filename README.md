@@ -65,7 +65,7 @@ with a share code.
 **Share playlists with other Muteify users, no server**
 - Muteify shows a QR code and a code to copy. The songs travel inside the code itself.
 - It works between computers and phones: scan the QR code with Muteify for Android, or
-  paste a code from the phone into Import. A QR code can also be read from an image.
+  paste a code from the phone into Import.
 - An imported playlist you did not change shares a short code of its Spotify or YouTube
   source, so the other copy keeps syncing.
 
@@ -119,27 +119,25 @@ with a share code.
 Get the latest Windows Installer package (`.msi`) from the
 [**Releases**](https://github.com/vitorferreira9/Muteify-Desktop/releases/latest) page:
 
-| File | Installer in |
-| --- | --- |
-| `Muteify-<version>-x64-pt-BR.msi` | Brazilian Portuguese |
-| `Muteify-<version>-x64-en-US.msi` | English |
-
-Both install the same app, for the current user, without administrator rights. To install
-from a script, use `msiexec /i <file> /qn`.
+`Muteify-<version>-x64.msi` installs the app for the current user, without administrator
+rights. The installer's own pages are in Brazilian Portuguese; the app is in English and
+Portuguese, and follows Windows until you pick one in Settings. To install from a script, use
+`msiexec /i <file> /qn`.
 
 The installer has no code-signing certificate, so Windows SmartScreen may warn about an
 unknown publisher. Each release lists a SHA-256 checksum next to the installer; compare it
 before you choose **More info** and **Run anyway**:
 
 ```powershell
-Get-FileHash .\Muteify-<version>-x64-en-US.msi
+Get-FileHash .\Muteify-<version>-x64.msi
 ```
 
 Windows 11 already has the WebView2 that Muteify needs. On a Windows 10 without it, Muteify
 opens Microsoft's download page.
 
 Uninstalling keeps your library in `%LOCALAPPDATA%\Muteify\Data`. Delete that folder to
-remove it too.
+remove it too. Downloaded songs are there as well, unless you picked another folder in
+Settings.
 
 ## How it works
 

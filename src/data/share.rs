@@ -146,12 +146,6 @@ pub async fn share(matching: &Matching, playlist_id: i64) -> anyhow::Result<Shar
     })
 }
 
-/// The text of the first QR code in an image that holds a Muteify code.
-pub fn read_qr(image: image::DynamicImage) -> Option<String> {
-    let mut prepared = rqrr::PreparedImage::prepare(image.to_luma8());
-    prepared.detect_grids().iter().filter_map(|g| g.decode().ok()).map(|(_, text)| text).find(|t| find_code(t).is_some())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -183,18 +177,5 @@ mod tests {
             Some(Content::Imported("https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M".into()))
         );
         assert_eq!(parse_code("MTF1AAAAAAAAAAAAA"), None);
-    }
-
-    #[test]
-    fn its_own_qr_code_is_readable() {
-        let code = qrcode::QrCode::new("muteify://p/MTFSP37i9dQZF1DXcBWIGoYBM5M").unwrap();
-        let (width, scale, border) = (code.width(), 6, 24);
-        let colors = code.to_colors();
-        let image = image::GrayImage::from_fn((width * scale + 2 * border) as u32, (width * scale + 2 * border) as u32, |x, y| {
-            let cell = |v: u32| (v as usize).checked_sub(border).map(|v| v / scale).filter(|v| *v < width);
-            let dark = matches!((cell(x), cell(y)), (Some(x), Some(y)) if colors[y * width + x] == qrcode::Color::Dark);
-            image::Luma([if dark { 0 } else { 255 }])
-        });
-        assert!(read_qr(image.into()).unwrap().ends_with("MTFSP37i9dQZF1DXcBWIGoYBM5M"));
     }
 }

@@ -73,6 +73,20 @@ impl Covers {
         self.tints.lock().unwrap().insert(url.to_string(), tint);
         tint
     }
+
+    /// How much to brighten or darken the cover, blurred behind the panel, so that dark ones
+    /// still show color and bright ones still let white text read.
+    pub async fn glow(&self, url: &str) -> Option<f32> {
+        let bytes = self.get(url).await?;
+        let light = tokio::task::spawn_blocking(move || Some(lightness(&image::load_from_memory(&bytes).ok()?))).await.ok()??;
+        Some((0.26 / light.max(0.01)).clamp(0.28, 3.2))
+    }
+}
+
+/// The cover's mean lightness, from 0 to 1.
+fn lightness(image: &image::DynamicImage) -> f32 {
+    let small = image.thumbnail(32, 32).to_luma8();
+    small.pixels().map(|p| p.0[0] as f32).sum::<f32>() / small.pixels().len().max(1) as f32 / 255.0
 }
 
 /// The most present vivid color, else the most present one, kept in its hue with capped

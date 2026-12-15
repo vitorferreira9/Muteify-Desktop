@@ -11,6 +11,7 @@ mod server;
 mod ui;
 
 use dioxus::desktop::tao::event::{Event, WindowEvent};
+use dioxus::desktop::tao::platform::windows::WindowBuilderExtWindows;
 use dioxus::desktop::tao::window::Theme;
 use dioxus::desktop::{icon_from_memory, Config, LogicalSize, WindowBuilder};
 use dioxus::prelude::*;
@@ -71,6 +72,9 @@ fn main() {
     let window = WindowBuilder::new()
         .with_title(NAME)
         .with_theme(Some(Theme::Dark))
+        // The app draws its own window buttons; Windows keeps the shadow and the resizing edges.
+        .with_decorations(false)
+        .with_undecorated_shadow(true)
         .with_inner_size(LogicalSize::new(width.max(MIN_SIZE.0), height.max(MIN_SIZE.1)))
         .with_maximized(prefs.maximized)
         .with_min_inner_size(LogicalSize::new(MIN_SIZE.0, MIN_SIZE.1));

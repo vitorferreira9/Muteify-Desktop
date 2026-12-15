@@ -176,7 +176,7 @@
     <string name="library_empty_title">No playlists yet</string>
     <string name="library_empty_message">Import a list of songs to get started.</string>
     <string name="folder_empty_title">Empty folder</string>
-    <string name="folder_empty_message">Use a playlist\'s ⋮ menu and choose \"Move to folder\".</string>
+    <string name="folder_empty_message">Drag a playlist onto the folder, or right-click it and choose \"Move to folder\".</string>
     <string name="albums_empty_title">No albums</string>
     <string name="albums_empty_message">Albums show up when imported songs include that information.</string>
     <string name="favorites_empty_title">No favorites</string>
@@ -394,8 +394,6 @@
     <string name="duration_minutes">%1$d min</string>
     <!-- Sharing a playlist by link or QR code, and opening one -->
     <string name="share_playlist">Share</string>
-    <string name="import_scan_title">Read a QR code</string>
-    <string name="import_scan_detail">From a copied image or a file</string>
     <string name="share_title">Share %1$s</string>
     <string name="share_qr">Playlist QR code</string>
     <string name="share_how">Scan it with the phone\'s camera, or copy the code and paste it into Import in Muteify.</string>
@@ -423,7 +421,16 @@
     <string name="error_share_link_no_songs">None of the songs in this code could be found.</string>
     <!-- Desktop only -->
     <string name="import_how_step3_desktop">Choose Copy link and come back here</string>
-    <string name="import_scan_none">No Muteify QR code in that image.</string>
+    <string name="settings_download_folder">Downloads folder</string>
+    <string name="settings_download_folder_reset">Back to the default folder</string>
+    <string name="settings_download_folder_moving">Moving the songs…</string>
+    <string name="settings_download_folder_error">That folder cannot be used. Choose another.</string>
+    <string name="window_minimize">Minimize</string>
+    <string name="window_maximize">Maximize</string>
+    <string name="window_restore">Restore</string>
+    <string name="carousel_previous">Previous</string>
+    <string name="carousel_next">Next</string>
+    <string name="resize_hint">Drag to change the width. Double-click to reset it.</string>
     <string name="volume">Volume</string>
     <string name="action_forward">Forward</string>
     <string name="library_yours">Your library</string>

@@ -1,4 +1,4 @@
-//! Import: a link or QR code becomes a playlist. Also the prompt that offers a link just copied.
+//! Import: a link or code becomes a playlist. Also the prompt that offers a link just copied.
 
 use dioxus::prelude::*;
 use std::sync::Mutex;
@@ -117,13 +117,6 @@ pub fn CopiedPrompt(offer: Signal<Option<Offer>>) -> Element {
 
 // The screen
 
-/// The text of a QR code in the clipboard's image, if there is one.
-fn copied_qr() -> Option<String> {
-    let image = arboard::Clipboard::new().ok()?.get_image().ok()?;
-    let pixels = image::RgbaImage::from_raw(image.width as u32, image.height as u32, image.bytes.into_owned())?;
-    share::read_qr(pixels.into())
-}
-
 #[component]
 pub fn Import() -> Element {
     let mut link = use_signal(String::new);
@@ -224,19 +217,6 @@ pub fn Import() -> Element {
         Some(text) => read(link_in(&text).unwrap_or(text)),
         None => error.set(Some(t("import_clipboard_empty"))),
     };
-    let scan = move |_| {
-        if let Some(text) = copied_qr() {
-            return read(text);
-        }
-        spawn(async move {
-            let Some(file) = rfd::AsyncFileDialog::new().add_filter("", &["png", "jpg", "jpeg", "webp", "gif"]).pick_file().await else { return };
-            let found = rt::run(async move { image::open(file.path()).ok().and_then(share::read_qr) }).await;
-            match found {
-                Some(text) => read(text),
-                None => error.set(Some(t("import_scan_none"))),
-            }
-        });
-    };
     let detected = links::parse(&link.read()).ok();
     let typed = !link.read().trim().is_empty();
     let ready = detected.is_some() && !loading();
@@ -258,9 +238,12 @@ pub fn Import() -> Element {
             } else if let Some(found) = detected {
                 Detected { link: found }
             }
-            div { class: "pair",
-                ActionCard { shape: O_CONTENT_PASTE, title: t("import_paste_title"), hint: t("import_paste_hint"), disabled: loading(), onclick: paste }
-                ActionCard { shape: O_QR_CODE_SCANNER, title: t("import_scan_title"), hint: t("import_scan_detail"), disabled: loading(), onclick: scan }
+            button { class: "card", disabled: loading(), onclick: paste,
+                span { class: "lime-disc", {icon(O_CONTENT_PASTE, 22)} }
+                span { class: "grow",
+                    div { class: "title-s", {t("import_paste_title")} }
+                    div { class: "body-s c2", {t("import_paste_hint")} }
+                }
             }
             {group_label(t("import_how_title"))}
             div { class: "group",
@@ -280,19 +263,6 @@ pub fn Import() -> Element {
             {group_label(t("settings_privacy"))}
             div { class: "group",
                 GroupRow { shape: O_LOCK, title: t("import_privacy_title"), subtitle: tf("import_privacy_subtitle", &[&NAME]) }
-            }
-        }
-    }
-}
-
-#[component]
-fn ActionCard(shape: &'static str, title: String, hint: String, disabled: bool, onclick: EventHandler<()>) -> Element {
-    rsx! {
-        button { class: "card", disabled, onclick: move |_| onclick.call(()),
-            span { class: "lime-disc", {icon(shape, 22)} }
-            span { class: "grow",
-                div { class: "title-s", "{title}" }
-                div { class: "body-s c2", "{hint}" }
             }
         }
     }

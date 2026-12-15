@@ -1,12 +1,15 @@
 //! Settings.
 
+use dioxus::desktop::window;
 use dioxus::prelude::*;
+use std::path::PathBuf;
 
 use super::icons::*;
 use super::kit::*;
 use super::state::*;
 use crate::app::app;
 use crate::core::info::{REPOSITORY, REPOSITORY_URL, VERSION};
+use crate::core::rt;
 use crate::core::strings::{plural, t, tf, Language};
 use crate::core::text::{file_size, song_count};
 use crate::data::updater::{UpdateState, Updater};
@@ -65,11 +68,43 @@ pub fn Settings() -> Element {
     }
 }
 
-/// Offline playlists: what they weigh, the network rule, and removing everything.
+/// Offline playlists: what they weigh, where they are, the network rule, and removing everything.
 #[component]
 fn Downloads(unmetered: bool) -> Element {
+    let mut moving = use_signal(|| false);
+    let mut failed = use_signal(|| false);
+    let mut place = move |parent: Option<PathBuf>| {
+        moving.set(true);
+        failed.set(false);
+        spawn(async move {
+            let moved = rt::run(async move { tokio::task::spawn_blocking(move || app().downloads.move_to(parent.as_deref())).await }).await;
+            if let Err(e) = moved.map_err(std::io::Error::other).and_then(|r| r) {
+                log::warn!("could not change the downloads folder: {e}");
+                failed.set(true);
+            }
+            moving.set(false);
+        });
+    };
+    let choose = move |()| {
+        spawn(async move {
+            let dialog = rfd::AsyncFileDialog::new().set_title(t("settings_download_folder")).set_parent(&window().window);
+            if let Some(folder) = dialog.pick_folder().await {
+                place(Some(folder.path().to_path_buf()));
+            }
+        });
+    };
+    let custom = PREFS.read().download_dir.is_some();
+    let folder = if moving() {
+        t("settings_download_folder_moving")
+    } else if failed() {
+        t("settings_download_folder_error")
+    } else {
+        app().downloads.directory().display().to_string()
+    };
     let storage = use_db(|| {
         DOWNLOADING();
+        // Another folder may be on another disk, with other free space.
+        let _ = PREFS.read();
         app().downloads.storage()
     })();
     let room = storage.bytes + storage.free;
@@ -92,6 +127,14 @@ fn Downloads(unmetered: bool) -> Element {
                     {group_divider()}
                     GroupRow { shape: O_QUEUE_MUSIC, title: name, subtitle: song_count(songs), {value_text(file_size(bytes))} }
                 }
+            }
+            {group_divider()}
+            GroupRow { shape: O_FOLDER, title: t("settings_download_folder"), subtitle: folder, onclick: (!moving()).then_some(EventHandler::new(choose)),
+                if moving() { {spinner(20)} }
+            }
+            if custom && !moving() {
+                {group_divider()}
+                GroupRow { shape: O_REFRESH, title: t("settings_download_folder_reset"), onclick: move |_| place(None) }
             }
             {group_divider()}
             GroupRow {

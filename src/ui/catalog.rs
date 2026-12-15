@@ -266,7 +266,7 @@ fn PodcastPage(id: String, page: RemotePodcastPage) -> Element {
         }
         if let Some(text) = page.description {
             button { class: "px c2 full", style: "display:block;padding-top:8px;padding-bottom:8px", onclick: move |_| expanded.toggle(),
-                span { class: if !expanded() { "line3" }, style: if expanded() { "white-space:pre-line" }, "{text}" }
+                span { class: if !expanded() { "line3" }, style: if expanded() { "white-space:pre-line" } else { "white-space:normal" }, "{text}" }
             }
         }
         h2 { class: "title-l px", style: "padding-top:12px;padding-bottom:8px", {t("podcast_episodes")} }

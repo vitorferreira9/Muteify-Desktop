@@ -147,4 +147,126 @@ const finish = (e, cancelled) => {
 };
 document.addEventListener("pointerup", (e) => finish(e, false));
 document.addEventListener("pointercancel", (e) => finish(e, true));
+
+// Drags a playlist of the library to a [data-folder]; an empty one takes it out of its folder.
+let carry = null;
+const overFolder = (e) => document.elementFromPoint(e.clientX, e.clientY)?.closest(".library [data-folder]") ?? null;
+const aim = (target) => {
+  if (carry.target === target) return;
+  carry.target?.classList.remove("drop-on");
+  target?.classList.add("drop-on");
+  carry.target = target;
+};
+const dropCarry = (cancelled) => {
+  const c = carry;
+  if (!c) return;
+  const target = cancelled ? null : c.target;
+  if (c.live) {
+    aim(null);
+    c.ghost.remove();
+    c.row.classList.remove("carried");
+    document.documentElement.removeAttribute("data-carrying");
+    swallowClick = true;
+    setTimeout(() => { swallowClick = false; }, 50);
+  }
+  carry = null;
+  if (target) send({ kind: "file", playlist: c.playlist, folder: target.dataset.folder === "" ? null : Number(target.dataset.folder) });
+};
+const scrollLibrary = () => {
+  if (!carry?.live) return;
+  const list = carry.row.closest(".lib-list");
+  const box = list?.getBoundingClientRect();
+  if (box && carry.x < box.right) {
+    if (carry.y < box.top + 36) list.scrollTop -= 8;
+    else if (carry.y > box.bottom - 36) list.scrollTop += 8;
+  }
+  requestAnimationFrame(scrollLibrary);
+};
+document.addEventListener("pointerdown", (e) => {
+  if (e.button !== 0) return;
+  const row = e.target.closest(".lib-list [data-playlist]");
+  if (row) carry = { row, playlist: Number(row.dataset.playlist), x: e.clientX, y: e.clientY, fromX: e.clientX, fromY: e.clientY, id: e.pointerId, live: false, target: null };
+});
+document.addEventListener("pointermove", (e) => {
+  const c = carry;
+  if (!c || e.pointerId !== c.id) return;
+  if (!(e.buttons & 1)) return dropCarry(true);
+  c.x = e.clientX;
+  c.y = e.clientY;
+  if (!c.live) {
+    if (Math.hypot(c.x - c.fromX, c.y - c.fromY) < 6) return;
+    c.live = true;
+    const box = c.row.getBoundingClientRect();
+    c.ghost = c.row.cloneNode(true);
+    c.ghost.className = "track carry";
+    c.ghost.removeAttribute("data-playlist");
+    c.ghost.style.width = `${box.width}px`;
+    document.querySelector(".app").append(c.ghost);
+    c.row.classList.add("carried");
+    document.documentElement.setAttribute("data-carrying", "");
+    requestAnimationFrame(scrollLibrary);
+  }
+  c.ghost.style.transform = `translate(${c.x + 12}px, ${c.y + 8}px)`;
+  aim(overFolder(e));
+});
+document.addEventListener("pointerup", (e) => { if (carry?.id === e.pointerId) dropCarry(false); });
+document.addEventListener("pointercancel", (e) => { if (carry?.id === e.pointerId) dropCarry(true); });
+window.addEventListener("blur", () => dropCarry(true));
+// Before the keys above, so that Esc drops the playlist and does not also go back.
+window.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || !carry?.live) return;
+  e.stopPropagation();
+  dropCarry(true);
+}, true);
+
+// Resizes the library and the side panel by the space between them and the page.
+const SIZES = { library: [240, 480], panel: [260, 480] };
+const COLLAPSE_UNDER = 170;
+let sizing = null;
+document.addEventListener("pointerdown", (e) => {
+  const grip = e.button === 0 && e.target.closest("[data-grip]");
+  if (!grip) return;
+  e.preventDefault();
+  const side = grip.dataset.grip;
+  const body = grip.parentElement;
+  const box = body.querySelector(side === "library" ? ".library" : ".side").getBoundingClientRect();
+  grip.setPointerCapture(e.pointerId);
+  const name = `--${side}-w`;
+  sizing = { grip, side, body, name, before: body.style.getPropertyValue(name), mini: body.classList.contains("mini-lib"), from: e.clientX, width: box.width, id: e.pointerId, live: false };
+});
+document.addEventListener("pointermove", (e) => {
+  const s = sizing;
+  if (!s || e.pointerId !== s.id) return;
+  const by = e.clientX - s.from;
+  if (!s.live && Math.abs(by) < 3) return;
+  s.live = true;
+  s.grip.classList.add("on");
+  const raw = s.width + (s.side === "library" ? by : -by);
+  const [min, max] = SIZES[s.side];
+  s.to = Math.round(Math.min(max, Math.max(min, raw)));
+  s.collapse = s.side === "library" && raw < COLLAPSE_UNDER;
+  if (s.side === "library") s.body.classList.toggle("mini-lib", s.collapse);
+  s.body.style.setProperty(s.name, `${s.to}px`);
+});
+const endSizing = (e, cancelled) => {
+  const s = sizing;
+  if (!s || e.pointerId !== s.id) return;
+  sizing = null;
+  s.grip.classList.remove("on");
+  if (!s.live) return;
+  if (cancelled || s.collapse) {
+    if (s.before) s.body.style.setProperty(s.name, s.before);
+    else s.body.style.removeProperty(s.name);
+  }
+  if (cancelled) s.body.classList.toggle("mini-lib", s.mini);
+  else if (s.collapse) send({ kind: "collapse" });
+  else send({ kind: "resize", side: s.side, width: s.to });
+};
+document.addEventListener("pointerup", (e) => endSizing(e, false));
+document.addEventListener("pointercancel", (e) => endSizing(e, true));
+document.addEventListener("dblclick", (e) => {
+  const side = e.target.closest("[data-grip]")?.dataset.grip;
+  if (side) send({ kind: "resize", side, width: null });
+});
+
 await new Promise(() => {});

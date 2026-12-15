@@ -132,6 +132,7 @@ fn PlaylistRow(playlist: PlaylistSummary) -> Element {
             pinned: playlist.pinned,
             open: *NAV.read().current() == Route::Playlist(id),
             playing: PLAYBACK.read().is_from(&playlist::source(id)),
+            playlist: Some(id),
             onclick: move |_| open(Route::Playlist(id)),
             onmenu: move |_| show(Overlay::Playlist { playlist: menu.clone(), folders: true }),
         }
@@ -148,6 +149,7 @@ fn FolderRow(folder: Folder) -> Element {
             subtitle: plural("playlist_count", folder.playlist_count),
             seed: folder.name.clone(),
             pinned: folder.pinned_at.is_some(),
+            folder: Some(id),
             art: rsx! {
                 div { class: "art c2", style: "width:44px;height:44px;border-radius:6px;display:grid;place-items:center;background:var(--surface-highest)", {icon(O_FOLDER, 22)} }
             },
@@ -163,7 +165,8 @@ fn FolderPage(folder: Folder, playlists: Vec<PlaylistSummary>) -> Element {
     inside.sort_by_key(|p| !p.pinned);
     let menu = folder.clone();
     rsx! {
-        div { class: "row lib-folder",
+        // A playlist dropped here leaves the folder.
+        div { class: "row lib-folder", "data-folder": "",
             IconBtn { shape: O_ARROW_BACK, label: t("action_back"), size: 20, class: "icon-btn small", onclick: move |_| *LIBRARY.write() = LibraryPage::Playlists }
             h2 { class: "title-s line1 grow wide-only", title: "{folder.name}", "{folder.name}" }
             span { class: "wide-only",

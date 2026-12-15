@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 use tokio::io::AsyncWriteExt;
 use tokio::sync::{watch, Notify};
@@ -119,7 +119,9 @@ pub struct Downloads {
     db: Arc<Db>,
     prefs: Arc<PrefsStore>,
     matching: Arc<Matching>,
-    pub directory: PathBuf,
+    /// The app's own folder, used until the user picks another.
+    default_directory: PathBuf,
+    directory: RwLock<PathBuf>,
     running: AtomicBool,
     again: Notify,
     /// Bytes done and expected of the songs downloading now, by track. Kept out of the
@@ -129,18 +131,56 @@ pub struct Downloads {
 }
 
 impl Downloads {
-    pub fn new(db: Arc<Db>, prefs: Arc<PrefsStore>, matching: Arc<Matching>, directory: PathBuf) -> Arc<Self> {
+    pub fn new(db: Arc<Db>, prefs: Arc<PrefsStore>, matching: Arc<Matching>, default_directory: PathBuf) -> Arc<Self> {
+        let directory = prefs.get().download_dir.unwrap_or_else(|| default_directory.clone());
         let _ = std::fs::create_dir_all(&directory);
         Arc::new(Self {
             db,
             prefs,
             matching,
-            directory,
+            default_directory,
+            directory: RwLock::new(directory),
             running: AtomicBool::new(false),
             again: Notify::new(),
             progress: watch::Sender::default(),
             files: Mutex::new(()),
         })
+    }
+
+    /// Where downloaded songs are.
+    pub fn directory(&self) -> PathBuf {
+        self.directory.read().unwrap().clone()
+    }
+
+    /// Keeps downloads in a `Muteify` folder inside `parent`, or in the app's own folder when
+    /// None, and takes the songs already downloaded there. On failure nothing changes. Copying
+    /// to another disk takes a while, so it must not run on the UI's thread.
+    pub fn move_to(&self, parent: Option<&Path>) -> std::io::Result<()> {
+        let target = match parent {
+            None => self.default_directory.clone(),
+            Some(p) if p.file_name().is_some_and(|n| n.eq_ignore_ascii_case(FOLDER)) => p.to_path_buf(),
+            Some(p) => p.join(FOLDER),
+        };
+        // Held to the end: a song that finishes meanwhile waits, then goes to the new folder.
+        let _lock = self.files.lock().unwrap();
+        let old = self.directory();
+        std::fs::create_dir_all(&target)?;
+        if target.canonicalize()? != old.canonicalize().unwrap_or_default() {
+            let probe = target.join(".muteify-test");
+            std::fs::write(&probe, b"")?;
+            std::fs::remove_file(probe)?;
+            let copied = move_songs(&old, &target)?;
+            *self.directory.write().unwrap() = target.clone();
+            for file in copied {
+                if let Err(e) = std::fs::remove_file(&file) {
+                    log::warn!("could not delete {}: {e}", file.display());
+                }
+            }
+            // Only goes when nothing else is in it.
+            let _ = std::fs::remove_dir(&old);
+        }
+        self.prefs.edit(|p| p.download_dir = (target != self.default_directory).then_some(target));
+        Ok(())
     }
 
     /// Starts following kept playlists; call once, at app start.
@@ -241,7 +281,7 @@ impl Downloads {
         self.db.read(|c| Ok(rows(c, "SELECT track_id FROM downloads WHERE state = 'done'", [], |r| r.get(0))?.into_iter().collect()))
     }
     pub fn storage(&self) -> rusqlite::Result<Storage> {
-        let free = free_space(&self.directory);
+        let free = free_space(&self.directory());
         self.db.read(|c| {
             let (songs, bytes) = c.query_row(
                 "SELECT COUNT(*), COALESCE(SUM(bytes_done), 0) FROM downloads WHERE state = 'done'",
@@ -259,7 +299,7 @@ impl Downloads {
     /// The downloaded audio of a library track and the video it came from.
     pub fn find(&self, track_id: i64) -> Option<(PathBuf, Option<String>)> {
         let row = self.row(track_id).ok()??;
-        let file = self.directory.join(row.file_name.filter(|_| row.state == "done")?);
+        let file = self.directory().join(row.file_name.filter(|_| row.state == "done")?);
         file.metadata().is_ok_and(|m| m.is_file() && m.len() > 0).then_some((file, row.video_id))
     }
 
@@ -307,14 +347,18 @@ impl Downloads {
         self.delete_stray_files()
     }
 
-    /// Files no row points at: removed songs, and partial files of songs no longer wanted.
+    /// Files no row points at: removed songs, and partial files of songs no longer wanted. The
+    /// folder may be the user's, so anything not named like a download stays.
     fn delete_stray_files(&self) -> rusqlite::Result<()> {
         let _lock = self.files.lock().unwrap();
         let all = self.db.read(|c| rows(c, &format!("SELECT {COLUMNS} FROM downloads"), [], download))?;
         let finished: HashSet<&str> = all.iter().filter_map(|d| d.file_name.as_deref()).collect();
         let pending: HashSet<String> = all.iter().filter(|d| d.state != "done").map(|d| d.track_id.to_string()).collect();
-        for entry in std::fs::read_dir(&self.directory).into_iter().flatten().flatten() {
+        for entry in std::fs::read_dir(self.directory()).into_iter().flatten().flatten() {
             let name = entry.file_name().to_string_lossy().into_owned();
+            if !is_download(&name) {
+                continue;
+            }
             let part = name.ends_with(".part") && name.split('.').next().is_some_and(|id| pending.contains(id));
             if !finished.contains(name.as_str()) && !part {
                 if let Err(e) = std::fs::remove_file(entry.path()) {
@@ -403,7 +447,7 @@ impl Downloads {
             stream = find_stream(&video, quality).await?;
         }
         let Some(mut stream) = stream else { return Ok(false) };
-        let part = self.directory.join(format!("{id}.{}.{}.part", stream.kbps, stream.extension));
+        let part = self.directory().join(format!("{id}.{}.{}.part", stream.kbps, stream.extension));
         let mut size = self.fetch(id, &stream, &part).await?;
         if size.is_none() {
             // Stream URLs last some hours; a resumed download may hold an old one.
@@ -412,9 +456,13 @@ impl Downloads {
         }
         let size = size.ok_or_else(|| anyhow::anyhow!("stream refused"))?;
         let name = format!("{id}.{}", stream.extension);
-        let target = self.directory.join(&name);
         let _lock = self.files.lock().unwrap();
-        std::fs::rename(&part, &target)?;
+        // Read under the lock: the folder may have changed since the download began.
+        let target = self.directory().join(&name);
+        if std::fs::rename(&part, &target).is_err() {
+            std::fs::copy(&part, &target)?;
+            let _ = std::fs::remove_file(&part);
+        }
         self.db.write(|c| {
             c.execute(
                 "UPDATE downloads SET state = 'done', video_id = ?, file_name = ?, bytes_done = ?, bytes_total = ?, \
@@ -468,6 +516,47 @@ impl Downloads {
         file.flush().await?;
         Ok(Some(done))
     }
+}
+
+/// The folder made inside the one the user picks.
+const FOLDER: &str = "Muteify";
+
+/// Whether a file name is one a download gets: "12.webm", "12.m4a" or "12.130.webm.part".
+fn is_download(name: &str) -> bool {
+    let finished = name.strip_suffix(".part").unwrap_or(name);
+    let Some((id, _)) = name.split_once('.') else { return false };
+    id.parse::<i64>().is_ok() && (finished.ends_with(".webm") || finished.ends_with(".m4a"))
+}
+
+/// Takes the finished songs of `from` to `to`. Returns the ones that had to be copied (another
+/// disk), still in `from`. When one fails, the ones before it go back.
+fn move_songs(from: &Path, to: &Path) -> std::io::Result<Vec<PathBuf>> {
+    let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
+    let mut copied: Vec<(PathBuf, PathBuf)> = Vec::new();
+    for entry in std::fs::read_dir(from).into_iter().flatten().flatten() {
+        let name = entry.file_name();
+        // Partial files stay: one may be downloading now.
+        if !name.to_str().is_some_and(|n| is_download(n) && !n.ends_with(".part")) {
+            continue;
+        }
+        let (old, new) = (entry.path(), to.join(&name));
+        if std::fs::rename(&old, &new).is_ok() {
+            moved.push((old, new));
+            continue;
+        }
+        if let Err(e) = std::fs::copy(&old, &new) {
+            let _ = std::fs::remove_file(&new);
+            for (old, new) in moved {
+                let _ = std::fs::rename(new, old);
+            }
+            for (_, new) in copied {
+                let _ = std::fs::remove_file(new);
+            }
+            return Err(e);
+        }
+        copied.push((old, new));
+    }
+    Ok(copied.into_iter().map(|(old, _)| old).collect())
 }
 
 /// A YouTube audio-only stream, ready to be fetched with range requests.
@@ -569,6 +658,35 @@ mod tests {
         let kbps = |q| pick(&answer, q).map(|s| (s.kbps, s.extension)).unwrap();
         assert_eq!(kbps(Quality::Low), (46, "webm"));
         assert_eq!(kbps(Quality::High), (129, "webm"));
+    }
+
+    #[test]
+    fn moves_only_its_own_files() {
+        let dir = std::env::temp_dir().join(format!("muteify-move-{}", now_ms()));
+        let (own, picked) = (dir.join("own"), dir.join("Songs"));
+        let inside = picked.join(FOLDER);
+        std::fs::create_dir_all(&inside).unwrap();
+        std::fs::create_dir_all(&own).unwrap();
+        let prefs = Arc::new(PrefsStore::open(dir.join("prefs.json")));
+        let db = Arc::new(Db::in_memory());
+        let downloads = Downloads::new(db.clone(), prefs.clone(), Matching::new(Library::new(db)), own.clone());
+        std::fs::write(own.join("7.webm"), b"song").unwrap();
+        std::fs::write(own.join("notes.txt"), b"mine").unwrap();
+        std::fs::write(inside.join("My song.m4a"), b"mine").unwrap();
+
+        downloads.move_to(Some(&picked)).unwrap();
+        assert_eq!((downloads.directory(), prefs.get().download_dir), (inside.clone(), Some(inside.clone())));
+        assert!(inside.join("7.webm").exists() && !own.join("7.webm").exists() && own.join("notes.txt").exists());
+        // Picking the folder itself does not make another inside it.
+        downloads.move_to(Some(&inside)).unwrap();
+        assert_eq!(downloads.directory(), inside);
+        // No row points at 7.webm: it goes; the user's own file stays.
+        downloads.delete_stray_files().unwrap();
+        assert!(!inside.join("7.webm").exists() && inside.join("My song.m4a").exists());
+
+        downloads.move_to(None).unwrap();
+        assert_eq!((downloads.directory(), prefs.get().download_dir), (own, None));
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     /// Downloads a real song; run with `cargo test -- --ignored`.

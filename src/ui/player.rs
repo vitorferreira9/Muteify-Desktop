@@ -28,20 +28,25 @@ fn loading(status: Status) -> bool {
 /// The heart of the song playing now, saving it in the library first when needed.
 #[component]
 fn PlayingFavorite(size: u32) -> Element {
-    let liked = use_db(|| match PLAYBACK.read().current() {
+    let liked = use_playing_liked();
+    rsx! { Favorite { on: liked(), size, onclick: move |()| like_playing(!liked()) } }
+}
+
+/// Whether the song playing now is a favorite.
+pub fn use_playing_liked() -> Memo<bool> {
+    use_db(|| match PLAYBACK.read().current() {
         Some(item) if item.is_saved() => app().library.is_favorite(item.track_id),
         _ => Ok(false),
-    });
-    let toggle = move |()| {
-        let Some(item) = PLAYBACK.peek().current().cloned() else { return };
-        let like = !liked();
-        let saved = if item.is_saved() { Ok(item.track_id) } else { app().radio.track_id_for(&item) };
-        match saved {
-            Ok(id) => change(app().library.set_favorite(id, like)),
-            Err(e) => toast(user_message(&e, &t("error_search"))),
-        }
-    };
-    rsx! { Favorite { on: liked(), size, onclick: toggle } }
+    })
+}
+
+pub fn like_playing(like: bool) {
+    let Some(item) = PLAYBACK.peek().current().cloned() else { return };
+    let saved = if item.is_saved() { Ok(item.track_id) } else { app().radio.track_id_for(&item) };
+    match saved {
+        Ok(id) => change(app().library.set_favorite(id, like)),
+        Err(e) => toast(user_message(&e, &t("error_search"))),
+    }
 }
 
 // The bar under everything
@@ -132,6 +137,13 @@ fn Volume() -> Element {
 
 #[component]
 pub fn SidePanel(panel: Panel) -> Element {
+    let artwork = use_memo(|| PLAYBACK.read().current().and_then(|i| i.artwork.clone()));
+    let tint = use_tint(artwork());
+    let glow = use_resource(move || async move {
+        let url = artwork()?;
+        rt::run(async move { app().covers.glow(&url).await }).await
+    });
+    let glow = glow().flatten().unwrap_or(0.5);
     let state = PLAYBACK.read();
     let Some(item) = state.current().cloned() else { return rsx! {} };
     let title = match (panel, &state.origin) {
@@ -149,6 +161,10 @@ pub fn SidePanel(panel: Panel) -> Element {
     });
     rsx! {
         aside { class: "side", "aria-label": "{title}",
+            // The cover, blurred until only its colors are left.
+            if let Some(url) = item.artwork.as_ref().filter(|_| panel == Panel::Playing) {
+                div { key: "{url}", class: "side-glow", style: "--tint:{tint};--glow:{glow}", "aria-hidden": "true", img { src: cover_url(url), alt: "" } }
+            }
             div { class: "side-head",
                 div { class: "grow",
                     if let Some(from) = from { div { class: "label-s c2 line1", "{from}" } }
