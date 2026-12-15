@@ -1,0 +1,175 @@
+# Muteify Desktop architecture
+
+Muteify Desktop is a local-first Windows app. It has no backend, no account and no remote
+database. It shares its ideas, data model and share codes with
+[Muteify for Android](https://github.com/vitorferreira9/Muteify), but no code or files: each
+project builds on its own.
+
+## Stack
+
+| Item | Why |
+| --- | --- |
+| Rust 2021, one crate | One program, no runtime to install |
+| Dioxus 0.7 (desktop) | UI in Rust, drawn by the WebView2 that Windows 11 ships with |
+| tokio | Network, files and background work, on a runtime of the app's own |
+| rusqlite (bundled SQLite) | The library |
+| reqwest with the Windows TLS stack | Every request |
+| axum | The local server the window reads from |
+| souvlaki | Windows' media controls |
+| cargo-packager (NSIS) | The installer |
+
+The player has to be YouTube's official IFrame player, which needs a web view, so the whole
+window is one.
+
+## Layout
+
+```
+src/
+├── main.rs          log, single instance, WebView2 check, window
+├── app.rs           App: every service, built once at start
+├── instance.rs      one running app; hands links over to it
+├── server.rs        local web server: player page, offline audio, covers
+├── model.rs         models used by the data and the UI
+├── core/            no knowledge of any screen or service
+│   ├── db.rs        SQLite connection and change notifications; schema.sql
+│   ├── http.rs      the shared HTTP client
+│   ├── prefs.rs     settings, one JSON file
+│   ├── rt.rs        the tokio runtime
+│   ├── strings.rs   texts in both languages
+│   └── text.rs      normalized keys, durations, sizes
+├── data/
+│   ├── links.rs     links the app imports from, and reading them
+│   ├── youtube.rs   the only YouTube Music code: web client and parsers
+│   ├── library.rs   every read and write of the library
+│   ├── matching.rs  finds each track on YouTube Music
+│   ├── sync.rs      reads a saved playlist from its source again
+│   ├── radio.rs     mixes, autoplay, similar songs, other versions
+│   ├── explore.rs   charts, genres and their covers
+│   ├── lyrics.rs    LRCLIB client, LRC parser
+│   ├── share.rs     playlists as codes and QR codes
+│   ├── covers.rs    covers kept on disk
+│   ├── downloads.rs offline playlists
+│   └── updater.rs   self-update from GitHub releases
+├── player/
+│   ├── queue.rs     the queue's rules, as plain values
+│   ├── controller.rs  state machine of what plays
+│   ├── media.rs     media keys and Windows' media controls
+│   └── outputs.rs   audio outputs
+└── ui/              screens, menus and the player bar
+assets/              style sheet, page scripts, texts, font and logo
+installer/           icon of the app and of the installer
+```
+
+There is no dependency injection library: `App` (`app.rs`) is built by hand and read with
+`app()`.
+
+## The window
+
+`ui::Shell` is a grid: top bar, library, page, side panel and player bar.
+
+- `ui/state.rs` holds `Nav`, the history of open pages. Back and forward move through it, and
+  a page keeps its state and scroll position while it is in the history (the last 20).
+- `ui/kit.rs` has the shared pieces: rows, cards, menus, dialogs and headers. Their styles
+  are in `assets/style.css`.
+- `assets/app.js` handles what single events cannot describe, such as dragging rows, keyboard
+  shortcuts and where a menu opens. Each finished gesture reaches Rust as one message.
+- The window's size, the side panel and the collapsed library are saved in the settings. The
+  smallest window is 800 × 600.
+
+Texts live in `assets/strings.xml` and `assets/strings-pt.xml`, in Android's format, so a
+text can be copied between the two projects as it is. They are compiled into the program.
+
+## The local server
+
+`server.rs` listens on a random port of `127.0.0.1`, under a random 128-bit path created at
+each start, so other programs and web pages cannot use it. It serves:
+
+- `player.html`, because YouTube's player refuses to run on a page without a web address;
+- the audio of offline songs, with byte ranges for seeking;
+- covers kept on disk, the font and the logo.
+
+## Player
+
+- `controller.rs` holds the queue and the state. It sends `Command`s to `assets/player.js`
+  and receives `Event`s from it. Every song has a token, and events of a song that is no
+  longer current are ignored.
+- `player.js` drives the two things that make sound: the hidden IFrame player, and an
+  `<audio>` element for offline songs.
+- A track's video is resolved when its turn comes, and the next ones ahead of time. Videos
+  that refuse to be embedded (errors 100, 101 and 150) are replaced by the next best match.
+- **YouTube identity.** YouTube asks apps that embed its player to say who they are in the
+  `Referer` header, and refuses most songs without it. WebView2 sends none from a local page,
+  so `identify_to_youtube` (`ui/mod.rs`) adds it to the requests for
+  `youtube.com/embed/`.
+- `queue.rs` has the rules of the queue (insert, reorder, shuffle, Smart Shuffle, repeat) as
+  plain values, tested on their own.
+- The queue is saved, and comes back paused at the same second.
+
+## Importing by link
+
+`links.rs` reduces the pasted text to a Spotify, YouTube or Muteify link and reads what it
+points at. Nothing is saved until the user confirms the preview.
+
+- **Spotify:** the JSON in the public page `open.spotify.com/embed/{type}/{id}`. At most 100
+  tracks.
+- **YouTube and YouTube Music:** the YouTube Music web client (`youtubei/v1`, no key).
+  Metadata only, no audio.
+- **Muteify:** the playlist is in the code itself. `MTF1` holds the name and the video ids;
+  `MTFS` holds the source of an imported playlist. `share.rs` describes the format, which is
+  the same on Android.
+
+**Matching** (`matching.rs`) scores YouTube Music search results on title (45%), artist (30%)
+and duration (25%). A bad score on any of them vetoes the candidate, and versions nobody
+asked for (live, remix, cover) lose points. The result is kept per track.
+
+How the import methods were chosen is recorded in the Android project's
+[RESEARCH-IMPORT.md](https://github.com/vitorferreira9/Muteify/blob/main/docs/RESEARCH-IMPORT.md)
+(in Portuguese).
+
+## Data
+
+Everything is in `%LOCALAPPDATA%\Muteify\Data`, or in `MUTEIFY_HOME` when it is set:
+
+| Item | Content |
+| --- | --- |
+| `library.db` | The library, with the same tables as the Android app's database |
+| `settings.json` | Settings |
+| `covers`, `lyrics` | Caches |
+| `downloads` | Offline songs |
+| `updates` | A downloaded installer |
+| `webview` | WebView2's own data |
+| `muteify.log` | Warnings and errors of the last run |
+
+`playlist_tracks` is keyed by `(playlist_id, position)`, which keeps order and duplicates.
+Artists and albums are deduplicated by a normalized key: lower case, without accents or
+punctuation.
+
+## Offline playlists
+
+`downloads.rs` queues the songs of each playlist kept offline, fetches them in the background
+and deletes those no kept playlist holds any more. It asks YouTube for an audio stream with
+`find_stream`. YouTube currently refuses these requests on computers (HTTP 403 or a request
+to sign in). The project does not bypass that check, so the feature waits for a legitimate
+way to work.
+
+## One running app
+
+`instance.rs` uses a named pipe, one per data folder. The first process serves it; a later
+one sends its link through the pipe and exits. The installer registers `muteify://`, so
+`muteify://p/<code>` opens a shared playlist and `muteify://open/...` opens a page.
+
+## Installer and updates
+
+`cargo packager --release` reads `[package.metadata.packager]` in `Cargo.toml`. The app goes
+to `%LOCALAPPDATA%\Muteify`, for the current user. Its data is in the `Data` folder beside
+it, which the uninstaller keeps unless asked to delete it.
+
+`updater.rs` reads `releases/latest` of this repository when the window gets the focus, at
+most every 30 minutes. It downloads a newer installer, checks it against the published
+SHA-256 and runs it with `/S` (silent), plus `/R` to open the app again. That happens when the
+user accepts, or when the app closes, never in the middle of a song.
+
+## Visual identity
+
+The same as on Android: AMOLED black `#000000`, lime `#C6F24E` as the only accent, and the
+Plus Jakarta Sans typeface. The color of a cover tints the header of its page and the lyrics.
