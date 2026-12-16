@@ -227,7 +227,7 @@ fn play_songs(tracks: &[Track], start: Option<usize>, source: &str, origin: Orig
 }
 
 /// Plays the liked songs from the library, in the order their page shows them.
-fn play_liked() {
+pub fn play_liked() {
     let entries = playlist::arranged(app().library.favorites().unwrap_or_default(), playlist::sort_in(&PREFS.peek().sorts, LIKED));
     let tracks: Vec<Track> = entries.into_iter().map(|e| e.track).collect();
     play_songs(&tracks, None, "liked", Origin { kind: OriginKind::Playlist, name: t("liked_songs") });

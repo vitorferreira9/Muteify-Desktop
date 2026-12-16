@@ -50,6 +50,10 @@ pub struct Preferences {
     pub compact: bool,
     /// Where downloaded songs are kept; None is the app's own folder.
     pub download_dir: Option<PathBuf>,
+    /// Show the player over games when `game_shortcut` is pressed.
+    pub game_overlay: bool,
+    /// As [`crate::overlay::shortcut`] writes it.
+    pub game_shortcut: String,
 }
 
 impl Default for Preferences {
@@ -75,6 +79,8 @@ impl Default for Preferences {
             sorts: HashMap::new(),
             compact: false,
             download_dir: None,
+            game_overlay: false,
+            game_shortcut: crate::overlay::DEFAULT_SHORTCUT.into(),
         }
     }
 }

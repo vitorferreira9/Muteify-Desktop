@@ -22,6 +22,8 @@ dioxus = { version = "0.7.10", default-features = false, features = ["desktop", 
 dirs = "6"
 flate2 = "1"
 futures-util = "0.3"
+# The version Dioxus uses.
+global-hotkey = "0.7"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
 log = "0.4"
 open = "5"

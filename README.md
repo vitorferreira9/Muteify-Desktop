@@ -52,6 +52,8 @@ with a share code.
   drag songs to reorder them.
 - [Keyboard shortcuts](#keyboard-shortcuts), mouse back and forward buttons, and the media
   keys.
+- An overlay for games: a shortcut (`Alt+M`, or your own) opens the player, the queue, your
+  playlists and the search over the game, without minimizing it. Turn it on in Settings.
 - Opening Muteify again, or a `muteify://` link, brings the running window to the front.
 
 **Import by link, no login or API key**

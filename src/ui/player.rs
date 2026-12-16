@@ -27,7 +27,7 @@ fn loading(status: Status) -> bool {
 
 /// The heart of the song playing now, saving it in the library first when needed.
 #[component]
-fn PlayingFavorite(size: u32) -> Element {
+pub fn PlayingFavorite(size: u32) -> Element {
     let liked = use_playing_liked();
     rsx! { Favorite { on: liked(), size, onclick: move |()| like_playing(!liked()) } }
 }
@@ -118,7 +118,7 @@ pub fn PlayerBar() -> Element {
 }
 
 #[component]
-fn Volume() -> Element {
+pub fn Volume() -> Element {
     let volume = PREFS.read().volume;
     // What the mute button brings back.
     let mut before = use_signal(|| if volume > 0.0 { volume } else { 1.0 });
@@ -232,7 +232,7 @@ fn NowPlaying(item: QueueItem) -> Element {
 }
 
 #[component]
-fn SeekBar() -> Element {
+pub fn SeekBar() -> Element {
     let mut dragging = use_signal(|| None::<f64>);
     let (total, share) = played();
     let share = dragging().unwrap_or(share);
@@ -264,7 +264,7 @@ fn SeekBar() -> Element {
 }
 
 #[component]
-fn Controls(idle: bool) -> Element {
+pub fn Controls(idle: bool) -> Element {
     let state = PLAYBACK.read();
     let playing = state.is_playing();
     let label = t(if playing { "action_pause" } else { "action_play" });
@@ -415,7 +415,7 @@ fn Queue() -> Element {
 
 /// A queue entry; `index` is None for the song playing now. A `fixed` one can only be played.
 #[component]
-fn QueueRow(item: QueueItem, index: Option<usize>, #[props(default)] fixed: bool) -> Element {
+pub fn QueueRow(item: QueueItem, index: Option<usize>, #[props(default)] fixed: bool) -> Element {
     let playing = index.is_none();
     let for_menu = item.clone();
     rsx! {

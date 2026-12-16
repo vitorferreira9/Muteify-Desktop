@@ -116,6 +116,14 @@ async fn search(query: String, lyric: bool) -> anyhow::Result<Results> {
     Ok(Results { checking_lyrics: lyric && !songs.is_empty(), songs, artist, podcasts, podcast_first, ..Default::default() })
 }
 
+/// Songs only, by name, artist or a line of the lyrics.
+pub async fn songs(query: String) -> anyhow::Result<Vec<RemoteSong>> {
+    let typed = if lyrics::looks_like_lyrics(&query) { lyrics::snippet(&query) } else { query };
+    let mut songs = youtube::search(&typed, SearchKind::Songs).await?;
+    songs.truncate(MAX_REMOTE);
+    Ok(songs)
+}
+
 /// Moves up the songs whose lyrics hold the query; other versions of them stay below.
 async fn confirm(query: String, results: Results) -> Results {
     let hits = join_all(results.songs.iter().take(LYRIC_CANDIDATES).map(|song| {

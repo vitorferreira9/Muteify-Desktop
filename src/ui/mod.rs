@@ -2,6 +2,7 @@
 //! between the web view and the rest of the app.
 
 mod catalog;
+mod game;
 mod home;
 mod icons;
 mod importer;
@@ -76,6 +77,10 @@ pub fn install_update() {
     }
 }
 
+fn font_face() -> String {
+    format!(r#"@font-face {{ font-family: "Plus Jakarta Sans"; src: url("{}/font.ttf"); font-weight: 200 800; }}"#, app().server)
+}
+
 #[component]
 pub fn Root() -> Element {
     use_publish(|| app().player.watch(), &PLAYBACK);
@@ -108,9 +113,12 @@ pub fn Root() -> Element {
             log::warn!("YouTube may refuse songs: {e}");
         }
     });
+    // Runs after the first drawing, so the window opens with something in it.
+    use_effect(|| window().window.set_visible(true));
     use_player();
     use_media_keys();
     use_taskbar();
+    game::use_overlay();
     let maximized = use_window_size();
     let ready = use_memo(|| PREFS.read().onboarding_done);
     let language = use_memo(|| PREFS.read().language.clone());
@@ -118,9 +126,8 @@ pub fn Root() -> Element {
         language();
         name_countries();
     });
-    let font = format!(r#"@font-face {{ font-family: "Plus Jakarta Sans"; src: url("{}/font.ttf"); font-weight: 200 800; }}"#, app().server);
     rsx! {
-        style { "{font}" }
+        style { {font_face()} }
         style { "{STYLE}" }
         div { class: "player-host", "aria-hidden": "true" }
         WindowControls { maximized: maximized() }
@@ -312,7 +319,15 @@ fn name_countries() {
             "const names = new Intl.DisplayNames(['{language}'], {{ type: 'region' }});
              return {codes}.map((c) => [c, names.of(c)]).sort((a, b) => a[1].localeCompare(b[1], '{language}'));"
         );
-        match document::eval(&js).join::<Vec<(String, String)>>().await {
+        let mut names = document::eval(&js).join::<Vec<(String, String)>>().await;
+        // An answer is lost when the window is busy as it comes, as while the overlay is made.
+        for _ in 0..3 {
+            if names.is_ok() {
+                break;
+            }
+            names = document::eval(&js).join().await;
+        }
+        match names {
             Ok(names) => *COUNTRIES.write() = std::iter::once((youtube::GLOBAL_CHARTS.to_string(), t("region_global"))).chain(names).collect(),
             Err(e) => log::warn!("no country names: {e}"),
         }

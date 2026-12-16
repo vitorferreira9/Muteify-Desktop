@@ -4,6 +4,7 @@ use dioxus::desktop::window;
 use dioxus::prelude::*;
 use std::path::PathBuf;
 
+use super::game::{key_caps, RECORDING, TAKEN};
 use super::icons::*;
 use super::kit::*;
 use super::state::*;
@@ -13,6 +14,7 @@ use crate::core::rt;
 use crate::core::strings::{plural, t, tf, Language};
 use crate::core::text::{file_size, song_count};
 use crate::data::updater::{UpdateState, Updater};
+use crate::overlay::{self, Held};
 
 #[component]
 pub fn Settings() -> Element {
@@ -48,6 +50,7 @@ pub fn Settings() -> Element {
                     onclick: move |_| app().prefs.edit(|p| p.autoplay = !p.autoplay),
                 }
             }
+            Games { on: prefs.game_overlay, shortcut: prefs.game_shortcut.clone() }
             Downloads { unmetered: prefs.download_wifi_only }
             if Updater::automatic() { Updates { auto: prefs.auto_update } }
             {group_label(t("settings_privacy"))}
@@ -63,6 +66,62 @@ pub fn Settings() -> Element {
                 }
                 {group_divider()}
                 GroupRow { shape: O_TEXT_FIELDS, title: t("settings_typography"), subtitle: "Plus Jakarta Sans · SIL OFL 1.1" }
+            }
+        }
+    }
+}
+
+/// The overlay for games and its shortcut, which a click records again.
+#[component]
+fn Games(on: bool, shortcut: String) -> Element {
+    let recording = RECORDING();
+    let taken = on && !recording && TAKEN();
+    // Leaving the page stops the recording, which would keep the shortcut asleep.
+    use_drop(|| *RECORDING.write() = false);
+    let record = move |e: KeyboardEvent| {
+        if !*RECORDING.peek() {
+            return;
+        }
+        e.prevent_default();
+        let held = e.modifiers();
+        let held = Held { ctrl: held.ctrl(), alt: held.alt(), shift: held.shift(), win: held.meta() };
+        let key = e.key();
+        if key != Key::Escape {
+            let Some(made) = overlay::shortcut(&key.to_string(), &e.code().to_string(), held) else { return };
+            app().prefs.edit(|p| p.game_shortcut = made);
+        }
+        *RECORDING.write() = false;
+    };
+    let hint = match (recording, taken) {
+        (true, _) => "game_shortcut_recording",
+        (_, true) => "game_shortcut_taken",
+        _ => "game_shortcut_subtitle",
+    };
+    rsx! {
+        {group_label(t("settings_games"))}
+        div { class: "group",
+            GroupRow {
+                shape: O_GAMEPAD,
+                title: t("game_overlay"),
+                subtitle: t("game_overlay_subtitle"),
+                checked: on,
+                onclick: move |_| app().prefs.edit(|p| p.game_overlay = !p.game_overlay),
+            }
+            {group_divider()}
+            button { class: "group-row", "data-recording": recording.then_some("1"),
+                onclick: move |_| *RECORDING.write() = true,
+                onkeydown: record,
+                onblur: move |_| *RECORDING.write() = false,
+                span { class: "disc", {icon(O_KEYBOARD, 20)} }
+                span { class: "grow",
+                    div { class: "title-s", {t("game_shortcut")} }
+                    div { class: if taken { "body-s err" } else { "body-s c2" }, {t(hint)} }
+                }
+                if recording {
+                    span { class: "lime", {t("game_shortcut_press")} }
+                } else {
+                    {key_caps(&shortcut)}
+                }
             }
         }
     }

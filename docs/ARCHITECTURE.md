@@ -30,6 +30,7 @@ src/
 ├── instance.rs      one running app; hands links over to it
 ├── server.rs        local web server: player page, offline audio, covers
 ├── model.rs         models used by the data and the UI
+├── overlay.rs       the window of the overlay for games, and its shortcut
 ├── core/            no knowledge of any screen or service
 │   ├── db.rs        SQLite connection and change notifications; schema.sql
 │   ├── http.rs      the shared HTTP client
@@ -78,6 +79,24 @@ There is no dependency injection library: `App` (`app.rs`) is built by hand and 
 
 Texts live in `assets/strings.xml` and `assets/strings-pt.xml`, in Android's format, so a
 text can be copied between the two projects as it is. They are compiled into the program.
+
+## The overlay for games
+
+`overlay.rs` and `ui/game.rs` draw the player over a game when a global shortcut is pressed
+(`Alt+M` unless the user records another one). It is off until turned on in Settings.
+
+- It is a second, transparent window over the game's whole monitor. Nothing is injected into
+  the game, so anti-cheat programs have nothing to object to. The price is that a game in true
+  exclusive full screen minimizes when it opens (seen with Valorant); borderless window works,
+  and so should a game run with the full-screen optimizations of Windows.
+- The window is made when the option is turned on and stays hidden, so that it opens at once.
+  Its page is empty while hidden.
+- Dioxus shows or hides every window once it loads, as the first one says. The main window is
+  therefore created hidden, and `ui::Root` shows it.
+- Opening takes the focus, so the game lets go of the mouse; closing gives it back. Over
+  exclusive full screen it does not ask for the focus.
+- It has its own `VirtualDom`, so signals are not shared with the main window: each one follows
+  the services in `App` by itself.
 
 ## The local server
 

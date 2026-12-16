@@ -472,3 +472,26 @@ button.card:hover:not(:disabled), .card.tap:hover { background: var(--surface-hi
 .episode { display: flex; gap: 16px; margin: 0 16px; padding: 8px; border-radius: 14px; cursor: pointer; }
 .episode:hover { background: rgba(255,255,255,.05); }
 .player-host { position: fixed; left: -264px; top: -264px; width: 200px; height: 200px; border: 0; }
+
+/* Keys of a shortcut */
+.keys { display: flex; gap: 4px; flex: none; }
+kbd { font: inherit; font-size: 12px; line-height: 24px; font-weight: 600; min-width: 26px; padding: 0 8px; border-radius: 6px; text-align: center; background: var(--surface-highest); box-shadow: inset 0 -2px rgba(0,0,0,.35); }
+
+/* The overlay over games: a window of its own, see ui/game.rs */
+.game-scrim { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; background: rgba(0,0,0,.6); animation: fade .12s ease-out; }
+.game { position: relative; display: grid; grid-template-columns: 320px minmax(0, 1fr); width: min(860px, 100%); height: min(560px, 100%); border-radius: 16px; overflow: hidden; background: var(--panel); box-shadow: 0 24px 80px rgba(0,0,0,.6); }
+.game-now { position: relative; display: flex; flex-direction: column; justify-content: center; gap: 12px; padding: 24px; min-width: 0; min-height: 0; overflow: hidden; }
+.game-now .controls { justify-content: center; }
+.game-now .volume { width: 100%; flex: none; }
+.game-now .seek-row .time { color: var(--m2); min-width: 34px; }
+.game-idle { flex: 1; display: grid; place-items: center; }
+.game-lists { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: rgba(0,0,0,.35); }
+.game-search { padding: 20px 20px 12px; }
+.game-search .filter { width: 100%; height: 40px; border-radius: 20px; padding: 0 8px 0 14px; background: rgba(255,255,255,.1); }
+.game-search input { height: 40px; font-size: 14px; }
+.game-tabs { padding: 0 20px 12px; }
+.game-list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px 12px; }
+.game-lists .c2 { color: var(--m2); }
+.game-liked { width: 48px; height: 48px; border-radius: 6px; flex: none; display: grid; place-items: center; background: var(--lime); color: var(--on-lime); }
+.game-hint { position: relative; color: var(--m-strong); }
+@media (max-height: 560px) { .game-now .side-cover { display: none; } }

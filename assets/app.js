@@ -12,6 +12,8 @@ const typing = () => {
   return el?.tagName === "TEXTAREA" || (el?.tagName === "INPUT" && el.type !== "range");
 };
 document.addEventListener("keydown", (e) => {
+  // The settings are recording a shortcut.
+  if (e.target.closest?.("[data-recording]")) return;
   if (e.key === "Escape" || (e.altKey && e.key === "ArrowLeft")) {
     e.preventDefault();
     send({ kind: "back" });

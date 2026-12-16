@@ -6,6 +6,7 @@ mod core;
 mod data;
 mod instance;
 mod model;
+mod overlay;
 mod player;
 mod server;
 mod ui;
@@ -52,6 +53,17 @@ fn has_webview2() -> bool {
     found
 }
 
+/// What the app's windows have in common. They share one browser, which refuses a window whose
+/// folder or arguments differ.
+pub fn web_config() -> Config {
+    Config::new()
+        .with_menu(None)
+        .with_data_directory(data_dir().join("webview"))
+        .with_disable_drag_drop_handler(true)
+        // Songs start by themselves, one after the other.
+        .with_windows_browser_args("--autoplay-policy=no-user-gesture-required --enable-features=msEdgeFluentOverlayScrollbar --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection")
+}
+
 fn main() {
     let link = std::env::args().nth(1).filter(|arg| !arg.starts_with('-'));
     let Some(links) = instance::claim(link.clone()) else { return };
@@ -77,15 +89,13 @@ fn main() {
         .with_undecorated_shadow(true)
         .with_inner_size(LogicalSize::new(width.max(MIN_SIZE.0), height.max(MIN_SIZE.1)))
         .with_maximized(prefs.maximized)
+        // Dioxus does with every window, once it loads, what this one says. The overlay for games
+        // has to stay hidden, so this one shows itself, in `ui::Root`.
+        .with_visible(false)
         .with_min_inner_size(LogicalSize::new(MIN_SIZE.0, MIN_SIZE.1));
-    let mut config = Config::new()
-        .with_menu(None)
+    let mut config = web_config()
         .with_window(window)
         .with_background_color((0, 0, 0, 255))
-        .with_data_directory(data_dir().join("webview"))
-        .with_disable_drag_drop_handler(true)
-        // Songs start by themselves, one after the other.
-        .with_windows_browser_args("--autoplay-policy=no-user-gesture-required --enable-features=msEdgeFluentOverlayScrollbar --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection")
         .with_custom_event_handler(|event, _| {
             if matches!(event, Event::WindowEvent { event: WindowEvent::CloseRequested, .. } | Event::LoopDestroyed) {
                 ui::leave();
