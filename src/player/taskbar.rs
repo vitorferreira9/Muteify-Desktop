@@ -8,7 +8,7 @@ use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
 use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
 use windows::Win32::UI::Shell::*;
-use windows::Win32::UI::WindowsAndMessaging::{CreateIcon, GetSystemMetrics, RegisterWindowMessageW, HICON, SM_CXSMICON, WM_COMMAND};
+use windows::Win32::UI::WindowsAndMessaging::{CreateIcon, GetSystemMetrics, RegisterWindowMessageW, HICON, SC_KEYMENU, SM_CXSMICON, WM_COMMAND, WM_SYSCOMMAND};
 
 use crate::core::strings::{self, t};
 
@@ -116,8 +116,17 @@ impl Taskbar {
     }
 }
 
+/// Whether a message would open the window's menu, as Alt on its own does. The windows have none,
+/// and Windows would leave them frozen until another key.
+pub fn opens_menu(message: u32, w: WPARAM) -> bool {
+    message == WM_SYSCOMMAND && w.0 as u32 & 0xFFF0 == SC_KEYMENU
+}
+
 unsafe extern "system" fn on_message(window: HWND, message: u32, w: WPARAM, l: LPARAM, _: usize, _: usize) -> LRESULT {
     let send = |press| PRESSES.get().is_some_and(|p| p.send(press).is_ok());
+    if opens_menu(message, w) {
+        return LRESULT(0);
+    }
     if message == WM_COMMAND && (w.0 >> 16) as u32 & 0xFFFF == THBN_CLICKED {
         let pressed = (w.0 as u32 & 0xFFFF).checked_sub(FIRST).and_then(|i| BUTTONS.get(i as usize));
         if let Some(press) = pressed {
