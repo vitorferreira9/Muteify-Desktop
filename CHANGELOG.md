@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.4.0](https://github.com/vitorferreira9/Muteify-Desktop/compare/v0.3.0...v0.4.0) (2026-12-16)
+
+
+### Features
+
+* explore alternative versions of a search, uploaded by users ([f498ee3](https://github.com/vitorferreira9/Muteify-Desktop/commit/f498ee3598316a48001fe34c85797a58c43525fc))
+* give any playlist a cover of your own ([f498ee3](https://github.com/vitorferreira9/Muteify-Desktop/commit/f498ee3598316a48001fe34c85797a58c43525fc))
+* play playlists and albums from their covers in the side library ([f498ee3](https://github.com/vitorferreira9/Muteify-Desktop/commit/f498ee3598316a48001fe34c85797a58c43525fc))
+
 ## [0.3.0](https://github.com/vitorferreira9/Muteify-Desktop/compare/v0.2.0...v0.3.0) (2026-12-16)
 
 
