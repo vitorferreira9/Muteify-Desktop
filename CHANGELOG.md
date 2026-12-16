@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.0](https://github.com/vitorferreira9/Muteify-Desktop/compare/v0.5.0...v0.6.0) (2026-12-16)
+
+
+### Features
+
+* control the music over a game, with an overlay opened by a shortcut ([7918d77](https://github.com/vitorferreira9/Muteify-Desktop/commit/7918d772ebf74eda4ac9eded62ea9bea40dd46dc))
+
+
+### Bug Fixes
+
+* keep the window from freezing when Alt is pressed on its own ([a60e509](https://github.com/vitorferreira9/Muteify-Desktop/commit/a60e5091e108dfd8b4605cc5d2d2b1a4431d4d2d))
+
 ## [0.5.0](https://github.com/vitorferreira9/Muteify-Desktop/compare/v0.4.0...v0.5.0) (2026-12-16)
 
 
