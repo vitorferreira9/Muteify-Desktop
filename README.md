@@ -75,6 +75,9 @@ with a share code.
 - Pin playlists and folders to the top, and group playlists in folders.
 - Imported playlists check their source when you open them (at most every 15 minutes) and
   wait for you to update. Songs you added keep their places.
+- Drag playlists, folders and songs into the order you want, or sort a playlist by title,
+  artist, album, date added, release date or duration.
+- Click a song to open its album, and an artist to open their page.
 - Create your own playlists, with a 2×2 mosaic cover of their songs.
 - A playlist's header takes its cover's color. Search inside it by title, artist or album,
   accents ignored.

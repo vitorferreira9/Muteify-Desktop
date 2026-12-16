@@ -132,7 +132,7 @@ Everything is in `%LOCALAPPDATA%\Muteify\Data`, or in `MUTEIFY_HOME` when it is 
 
 | Item | Content |
 | --- | --- |
-| `library.db` | The library, with the same tables as the Android app's database |
+| `library.db` | The library: the Android app's tables, plus `track_details` and the columns for order and dates |
 | `settings.json` | Settings |
 | `covers`, `lyrics` | Caches |
 | `downloads` | Offline songs |
@@ -143,6 +143,16 @@ Everything is in `%LOCALAPPDATA%\Muteify\Data`, or in `MUTEIFY_HOME` when it is 
 `playlist_tracks` is keyed by `(playlist_id, position)`, which keeps order and duplicates.
 Artists and albums are deduplicated by a normalized key: lower case, without accents or
 punctuation.
+
+`position` in `playlists` and `playlist_folders` is the place the user gave them in the
+library; those without one go first. `custom_order` marks an imported playlist whose songs the
+user moved, so that checking its source keeps their order. `added_at` is when a song entered
+the playlist in Muteify, since Spotify's public pages do not tell when it was added there.
+
+`details.rs` fills in the album and release date of the songs of an open playlist, in the
+background, from Spotify's public track page or a YouTube Music search. Every answer is kept in
+`track_details`; a song without a date is tried again later. It also finds the album and artist pages that
+open when a name is clicked.
 
 ## Offline playlists
 
