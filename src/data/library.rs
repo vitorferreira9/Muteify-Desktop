@@ -16,7 +16,7 @@ const DAY_MS: i64 = 86_400_000;
 const TRACK: &str = "SELECT t.id, t.title, t.artist_name, t.album_title, t.duration_ms, t.artwork_uri, \
     (f.track_id IS NOT NULL) FROM tracks t LEFT JOIN favorites f ON f.track_id = t.id";
 const SUMMARY: &str = "SELECT p.id, p.name, p.description, p.artwork_uri, p.source_provider, p.pinned_at, p.folder_id, \
-    COUNT(pt.track_id), COALESCE(SUM(t.duration_ms), 0), p.position FROM playlists p \
+    COUNT(pt.track_id), COALESCE(SUM(t.duration_ms), 0), p.position, p.own_cover FROM playlists p \
     LEFT JOIN playlist_tracks pt ON pt.playlist_id = p.id LEFT JOIN tracks t ON t.id = pt.track_id";
 
 fn track(r: &Row) -> Result<Track> {
@@ -35,11 +35,13 @@ fn summary(r: &Row) -> Result<PlaylistSummary> {
     let source: String = r.get(4)?;
     let local = source == LOCAL_SOURCE;
     let pinned_at: Option<i64> = r.get(5)?;
+    let auto_artwork: Option<String> = r.get(3)?;
     Ok(PlaylistSummary {
         id: r.get(0)?,
         name: r.get(1)?,
         description: r.get(2)?,
-        artwork: r.get(3)?,
+        artwork: r.get::<_, Option<String>>(10)?.or_else(|| auto_artwork.clone()),
+        auto_artwork,
         source_label: match Provider::from_id(&source) {
             _ if local => info::NAME.to_string(),
             Some(provider) => provider.label().to_string(),
@@ -315,6 +317,16 @@ impl Library {
         let description = Some(description.trim()).filter(|d| !d.is_empty());
         let sql = "UPDATE playlists SET name = ?, description = ?, updated_at = ? WHERE id = ?";
         self.run(sql, params![name.trim(), description, now_ms(), id])
+    }
+    /// The user's own image for a playlist; with None it goes back to the cover it has by itself,
+    /// which is kept up to date meanwhile.
+    pub fn set_own_cover(&self, id: i64, cover: Option<&str>) -> Result<()> {
+        self.run("UPDATE playlists SET own_cover = ? WHERE id = ?", params![cover, id])
+    }
+    /// Every image of the user's that a playlist shows.
+    pub fn own_covers(&self) -> Result<HashSet<String>> {
+        let sql = "SELECT own_cover FROM playlists WHERE own_cover IS NOT NULL";
+        self.db.read(|c| Ok(rows(c, sql, [], |r| r.get(0))?.into_iter().collect()))
     }
     pub fn delete_playlist(&self, id: i64) -> Result<()> {
         self.run("DELETE FROM playlists WHERE id = ?", [id])
@@ -892,6 +904,24 @@ mod tests {
         assert!(library.playlist(id).unwrap().unwrap().artwork.unwrap().starts_with("mosaic:"));
         library.remove_from_playlist(id, 0).unwrap();
         assert_eq!(library.playlist(id).unwrap().unwrap().artwork.unwrap(), "cover-B");
+    }
+
+    #[test]
+    fn an_own_cover_outlives_syncs_and_edits() {
+        let library = Library::new(Arc::new(Db::in_memory()));
+        let shown = |id| library.playlist(id).unwrap().unwrap().artwork;
+        let mine = library.create_playlist("Mine").unwrap();
+        let imported = library.save_imported("One", &playlist(vec![song("A", "X")]), None).unwrap();
+        for id in [mine, imported] {
+            library.set_own_cover(id, Some("own:1")).unwrap();
+        }
+        library.add_imported_to_playlist(mine, &song("A", "X")).unwrap();
+        library.resync(imported, &[song("A", "X")], Some("new")).unwrap();
+        assert_eq!((shown(mine).as_deref(), shown(imported).as_deref()), (Some("own:1"), Some("own:1")));
+        assert_eq!(library.own_covers().unwrap().len(), 1);
+        library.set_own_cover(mine, None).unwrap();
+        library.set_own_cover(imported, None).unwrap();
+        assert_eq!((shown(mine).as_deref(), shown(imported).as_deref()), (Some("cover-A"), Some("new")));
     }
 
     #[test]

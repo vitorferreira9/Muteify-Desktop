@@ -14,7 +14,7 @@ use crate::core::strings::{self, t, tf};
 use crate::core::text::{clean_title, song_count, text_key, title_key};
 use crate::core::{rt, user_message};
 use crate::data::explore::{chosen_country, device_country};
-use crate::data::{lyrics, youtube};
+use crate::data::{lyrics, radio, youtube};
 use crate::model::*;
 
 const MAX_REMOTE: usize = 20;
@@ -195,12 +195,26 @@ pub fn Search() -> Element {
         }
     });
     let blank = query.read().trim().is_empty();
+    // The search whose alternative versions are open; typing another one goes back to its results.
+    let mut alternative = use_signal(String::new);
+    let text = local();
+    let exploring = !text.is_empty() && alternative() == text;
     rsx! {
         div { class: "col g4", style: "padding-top:16px",
             // Explore stays loaded while a search covers it.
             div { hidden: !blank, Blank { query } }
             if !blank {
-                Answers { query, text: local(), saved: saved(), played: played(), playlists: playlists(), remote: remote() }
+                if text.chars().count() >= 2 {
+                    div { class: "chips",
+                        Chip { label: t("search_alternative"), on: exploring,
+                            onclick: {
+                                let text = text.clone();
+                                move |_| alternative.set(if exploring { String::new() } else { text.clone() })
+                            },
+                        }
+                    }
+                }
+                if exploring { Alternatives { query, text } } else { Answers { query, text, saved: saved(), played: played(), playlists: playlists(), remote: remote() } }
             }
         }
     }
@@ -317,6 +331,41 @@ fn Answers(query: Signal<String>, text: String, saved: Vec<Track>, played: Vec<T
             }
         }
         if !found.podcast_first && !found.podcasts.is_empty() { Podcasts { title: t("label_podcasts"), podcasts: found.podcasts.clone(), query } }
+    }
+}
+
+/// What users uploaded for the search, each played as the version it is.
+#[component]
+fn Alternatives(query: Signal<String>, text: String) -> Element {
+    let (state, retry) = use_load("error_search", move || {
+        let text = text.clone();
+        async move { radio::uploads(&text).await }
+    });
+    let playing = PLAYBACK.read().current().and_then(|c| c.video_id.clone());
+    rsx! {
+        match state() {
+            Load::Loading => loading_row(),
+            Load::Failed(e) => rsx! { FailedPage { title: t("search_alternative_title"), text: e, retry } },
+            Load::Ready(found) if found.is_empty() => rsx! {
+                Empty { shape: O_SEARCH_OFF, title: t("search_nothing_found"), message: t("search_alternative_empty") }
+            },
+            Load::Ready(found) => rsx! {
+                {list_header(t("search_alternative_title"))}
+                for song in found {
+                    RemoteRow {
+                        key: "{song.video_id}",
+                        playing: Some(&song.video_id) == playing.as_ref(),
+                        subtitle: song.artist_line(),
+                        exact: true,
+                        song: song.clone(),
+                        onclick: move |_| {
+                            remember(query);
+                            app().player.play(vec![app().radio.queue_item(&song, true)], 0, Some("search".into()), None);
+                        },
+                    }
+                }
+            },
+        }
     }
 }
 

@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
 use tokio::sync::watch;
 
-const VERSION: i64 = 6;
+const VERSION: i64 = 7;
 
 pub struct Db {
     connection: Mutex<Connection>,
@@ -54,7 +54,7 @@ impl Db {
     }
 }
 
-/// Adds the columns a database made before version 6 lacks.
+/// Adds the columns a database made before version 7 lacks.
 fn upgrade(c: &Connection) -> rusqlite::Result<()> {
     let has = |table: &str, column: &str| c.prepare("SELECT 1 FROM pragma_table_info(?) WHERE name = ?")?.exists([table, column]);
     if !has("playlists", "position")? {
@@ -62,6 +62,9 @@ fn upgrade(c: &Connection) -> rusqlite::Result<()> {
             "ALTER TABLE playlists ADD COLUMN position INTEGER; \
              ALTER TABLE playlists ADD COLUMN custom_order INTEGER NOT NULL DEFAULT 0;",
         )?;
+    }
+    if !has("playlists", "own_cover")? {
+        c.execute_batch("ALTER TABLE playlists ADD COLUMN own_cover TEXT;")?;
     }
     if !has("playlist_folders", "position")? {
         c.execute_batch("ALTER TABLE playlist_folders ADD COLUMN position INTEGER;")?;

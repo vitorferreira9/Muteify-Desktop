@@ -133,6 +133,8 @@ svg { display: block; fill: currentColor; flex: none; }
 .lib-empty .pill { height: 36px; padding: 0 18px; margin-top: 4px; }
 .mini-lib .wide-only, .mini-lib .lib-list .grow, .mini-lib .lib-list .tail { display: none; }
 .mini-lib .lib-head { flex-direction: column; padding: 14px 0 8px; gap: 12px; }
+/* There the cover is all there is to click to open a playlist. */
+.mini-lib .row-play { display: none; }
 .mini-lib .create { padding: 0; width: 36px; justify-content: center; }
 .mini-lib .lib-folder { justify-content: center; padding: 0 0 4px; }
 .mini-lib .lib-list .track { margin: 0 6px; justify-content: center; }
@@ -249,7 +251,7 @@ img.failed { visibility: hidden; }
 .track .lead.idx, .columns .idx { width: 32px; color: var(--text2); flex: none; text-align: center; }
 .row-play { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; color: #fff; border-radius: 6px; }
 .lead:not(.idx) .row-play { background: rgba(0,0,0,.55); }
-.song:hover .row-play, .row-play:focus-visible { opacity: 1; }
+.song:hover .row-play, .lib-list .track:hover .row-play, .row-play:focus-visible { opacity: 1; }
 .song:hover .lead.idx > .body-m { opacity: 0; }
 .album { flex: 0 0 22%; min-width: 0; }
 .added { flex: 0 0 136px; min-width: 0; }
@@ -341,7 +343,12 @@ button.card:hover:not(:disabled), .card.tap:hover { background: var(--surface-hi
 .hero { position: relative; }
 .hero::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 200px; background: linear-gradient(var(--tint), transparent); opacity: .35; pointer-events: none; }
 .hero ~ * { position: relative; z-index: 1; }
-.hero > .art { box-shadow: 0 8px 48px rgba(0,0,0,.5); }
+.cover-btn { position: relative; flex: none; border-radius: 8px; overflow: hidden; text-align: left; }
+.cover-btn .veil { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: rgba(0,0,0,.6); color: var(--text); font-size: 13px; line-height: 18px; font-weight: 600; opacity: 0; transition: opacity .15s; }
+.cover-btn:hover .veil, .cover-btn:focus-visible .veil { opacity: 1; }
+.cover-side { width: 120px; flex: none; text-align: center; }
+.cover-side .text-btn { padding: 8px 0; font-size: 13px; line-height: 18px; }
+.hero > .art, .hero > .cover-btn { box-shadow: 0 8px 48px rgba(0,0,0,.5); }
 .hero-text { display: flex; flex-direction: column; gap: 8px; min-width: 0; flex: 1; }
 .hero ~ .columns { position: sticky; z-index: 3; }
 .columns[data-stuck] { background: var(--surface-high); }
@@ -357,7 +364,7 @@ button.card:hover:not(:disabled), .card.tap:hover { background: var(--surface-hi
 .adder .list .time, .adder .list .tail > .icon-btn:last-child { display: none; }
 .adder .track { margin: 0 8px; }
 .adder .tail .icon-btn { width: 36px; height: 36px; }
-@container page (max-width: 560px) { .hero { padding-top: 32px; } .hero > .art { width: 136px !important; height: 136px !important; } }
+@container page (max-width: 560px) { .hero { padding-top: 32px; } .hero .art { width: 136px !important; height: 136px !important; } }
 .mini-btn { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; flex: none; }
 .mini-btn:hover:not(:disabled) { filter: brightness(1.3); background-color: rgba(255,255,255,.08); }
 .mini-btn.go { background: var(--surface-highest); color: var(--text3); }

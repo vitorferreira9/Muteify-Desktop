@@ -254,6 +254,9 @@ fn credits<'a>(runs: impl Iterator<Item = &'a Value> + Clone, fallback: &[Value]
     }
 }
 
+const OFFICIAL_AUDIO: &str = "MUSIC_VIDEO_TYPE_ATV";
+const USER_UPLOAD: &str = "MUSIC_VIDEO_TYPE_UGC";
+
 fn items(response: &Value) -> Vec<RemoteSong> {
     find_all(response, "musicResponsiveListItemRenderer").into_iter().filter_map(item).collect()
 }
@@ -268,6 +271,7 @@ fn item(row: &Value) -> Option<RemoteSong> {
     let credits = credits(runs.clone(), columns.get(1).copied().unwrap_or_default());
     let fixed = list(row, "/fixedColumns").iter().flat_map(|c| list(c, "/musicResponsiveListItemFixedColumnRenderer/text/runs"));
     let duration = fixed.chain(runs).filter_map(|r| r["text"].as_str().map(str::trim)).find(|t| is_duration(t));
+    let kind = deep_text(row, "musicVideoType");
     Some(RemoteSong {
         video_id,
         title,
@@ -277,7 +281,8 @@ fn item(row: &Value) -> Option<RemoteSong> {
         album_id: credits.album_id,
         duration_ms: duration.map(parse_clock),
         thumbnail: thumbnail(row.get("thumbnail")),
-        is_song: deep_text(row, "musicVideoType").as_deref() == Some("MUSIC_VIDEO_TYPE_ATV"),
+        is_song: kind.as_deref() == Some(OFFICIAL_AUDIO),
+        is_upload: kind.as_deref() == Some(USER_UPLOAD),
     })
 }
 
@@ -289,6 +294,7 @@ fn panel_items(response: &Value) -> Vec<RemoteSong> {
         .filter_map(|node| {
             let byline = list(node, "/longBylineText/runs");
             let credits = credits(byline.iter(), byline);
+            let kind = node.get("navigationEndpoint").and_then(|n| deep_text(n, "musicVideoType"));
             Some(RemoteSong {
                 video_id: text_of(node, "/videoId")?,
                 title: line(node, "/title/runs")?,
@@ -298,8 +304,8 @@ fn panel_items(response: &Value) -> Vec<RemoteSong> {
                 album_id: credits.album_id,
                 duration_ms: text_of(node, "/lengthText/runs/0/text").filter(|t| is_duration(t.trim())).map(|t| parse_clock(t.trim())),
                 thumbnail: thumbnail(node.get("thumbnail")),
-                is_song: node.get("navigationEndpoint").and_then(|n| deep_text(n, "musicVideoType")).as_deref()
-                    == Some("MUSIC_VIDEO_TYPE_ATV"),
+                is_song: kind.as_deref() == Some(OFFICIAL_AUDIO),
+                is_upload: kind.as_deref() == Some(USER_UPLOAD),
             })
         })
         .filter(|s| seen.insert(s.video_id.clone()))
@@ -670,7 +676,23 @@ mod tests {
         let song = item(&row).unwrap();
         assert_eq!((song.title.as_str(), song.artists.as_slice()), ("Samurai", &["Djavan".to_string()][..]));
         assert_eq!(song.duration_ms, Some(309_000));
+        assert!(!song.is_upload);
         assert_eq!(song.thumbnail.unwrap(), "https://x/y=w544-h544-l90");
+    }
+
+    #[test]
+    fn tells_uploads_from_official_videos() {
+        let row = |kind: &str| {
+            json!({
+                "playlistItemData": { "videoId": "abc" },
+                "overlay": { "watchEndpoint": { "watchEndpointMusicConfig": { "musicVideoType": kind } } },
+                "flexColumns": [{ "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Samurai" }] } } }]
+            })
+        };
+        let kinds = |kind| item(&row(kind)).map(|s| (s.is_song, s.is_upload)).unwrap();
+        assert_eq!(kinds("MUSIC_VIDEO_TYPE_ATV"), (true, false));
+        assert_eq!(kinds("MUSIC_VIDEO_TYPE_OMV"), (false, false));
+        assert_eq!(kinds("MUSIC_VIDEO_TYPE_UGC"), (false, true));
     }
 
     /// Asks the real service; run with `cargo test -- --ignored` to see whether it changed.

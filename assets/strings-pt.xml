@@ -472,4 +472,11 @@
     <string name="date_day">%1$d de %2$s de %3$d</string>
     <string name="date_month">%1$s de %2$s</string>
     <string name="sort_by_named">Classificar por: %1$s</string>
+    <string name="search_alternative">Explorar versões alternativas</string>
+    <string name="search_alternative_title">Versões não oficiais</string>
+    <string name="search_alternative_empty">Nenhuma versão não oficial encontrada.</string>
+    <string name="cover_choose">Escolher imagem</string>
+    <string name="cover_remove">Remover imagem</string>
+    <string name="cover_error">Não foi possível usar esta imagem. Tente um arquivo JPEG, PNG, WebP ou GIF.</string>
+    <string name="cover_files">Imagens</string>
 </resources>

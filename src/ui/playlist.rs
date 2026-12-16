@@ -49,7 +49,7 @@ pub fn use_details(entries: Memo<Vec<PlaylistEntry>>) {
 // Sorting
 
 /// How the playlist is sorted. The liked songs have no order of their own but the dates.
-fn sort_in(sorts: &std::collections::HashMap<i64, Sort>, id: i64) -> Sort {
+pub fn sort_in(sorts: &std::collections::HashMap<i64, Sort>, id: i64) -> Sort {
     let sort = sorts.get(&id).copied().unwrap_or_default();
     if id == LIKED && sort.by == SortBy::Custom { Sort::new(SortBy::Added) } else { sort }
 }
@@ -245,10 +245,15 @@ fn Loaded(playlist: PlaylistSummary) -> Element {
     let (total, resolved, matched) = matches();
     let mode = Player::mode_for(&state, &MODES.read(), &from);
     let pause = state.is_from(&from) && state.is_playing();
-    let (menu, details, name) = (playlist.clone(), playlist.clone(), playlist.name.clone());
+    let (menu, details, of_cover, name) = (playlist.clone(), playlist.clone(), playlist.clone(), playlist.name.clone());
     let adding = ADDING() == Some(id);
     rsx! {
-        Hero { seed: playlist_seed(id), title: playlist.name.clone(), eyebrow: t("label_playlist"), artwork: cover,
+        Hero { seed: playlist_seed(id), title: playlist.name.clone(), eyebrow: t("label_playlist"), artwork: cover.clone(),
+            art: rsx! {
+                CoverButton { seed: playlist_seed(id), label: playlist.name.clone(), url: cover, size: 208,
+                    onclick: move |_| show(Overlay::EditPlaylist(of_cover.clone())),
+                }
+            },
             if let Some(text) = playlist.description.as_ref().filter(|d| !d.trim().is_empty()) { div { class: "c2 line2", "{text}" } }
             div { class: "row g6 body-m",
                 if playlist.local { Owner {} } else { span { class: "bold", "{playlist.source_label}" } }

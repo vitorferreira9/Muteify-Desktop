@@ -58,7 +58,11 @@ pub fn build(links: mpsc::UnboundedReceiver<String>, link: Option<String>) -> an
     let library = Library::new(db.clone());
     let matching = Matching::new(library.clone());
     let radio = Radio::new(matching.clone());
-    let covers = Arc::new(Covers::new(dir.join("covers")));
+    let covers = Arc::new(Covers::new(dir.join("covers"), dir.join("playlist-covers")));
+    match library.own_covers() {
+        Ok(used) => covers.sweep_own(&used),
+        Err(e) => log::warn!("could not read the playlists' covers: {e}"),
+    }
     let downloads = Downloads::new(db.clone(), prefs.clone(), matching.clone(), dir.join("downloads"));
     downloads.start();
     let (player, commands) = Player::new(matching.clone(), radio.clone(), downloads.clone(), prefs.clone(), dir.clone());

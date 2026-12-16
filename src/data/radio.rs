@@ -153,6 +153,24 @@ pub async fn versions(title: &str, artist: &str) -> anyhow::Result<Vec<(RemoteSo
     Ok(pick_versions(title, artist, all))
 }
 
+/// What users uploaded for `query`: covers, live takes and songs never released officially.
+pub async fn uploads(query: &str) -> anyhow::Result<Vec<RemoteSong>> {
+    Ok(pick_uploads(query, youtube::search(query, SearchKind::Videos).await?))
+}
+
+/// The uploads whose title or channel holds most words of `query` first, else in the order given.
+fn pick_uploads(query: &str, candidates: Vec<RemoteSong>) -> Vec<RemoteSong> {
+    let key = text_key(query);
+    let words: HashSet<&str> = key.split_whitespace().collect();
+    let mut seen = HashSet::new();
+    let mut found: Vec<_> = candidates.into_iter().filter(|s| s.is_upload && seen.insert(s.video_id.clone())).collect();
+    found.sort_by_cached_key(|s| {
+        let text = text_key(&format!("{} {}", s.title, s.artist_line()));
+        std::cmp::Reverse(words.iter().filter(|w| has_word(&text, w)).count())
+    });
+    found
+}
+
 /// Same song, not a lyric video, no repeats: the artist's own first, then by kind.
 fn pick_versions(title: &str, artist: &str, candidates: Vec<RemoteSong>) -> Vec<(RemoteSong, VersionKind)> {
     let core = core_title(title);
@@ -222,6 +240,21 @@ mod tests {
             is_song: true,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn uploads_closest_to_the_query_come_first() {
+        let upload = |id: &str, title: &str| RemoteSong { is_song: false, is_upload: true, ..song(id, title, "Canal") };
+        let found = pick_uploads(
+            "Rogério Som preciso desabafar",
+            vec![
+                upload("other", "ROGÉRIO SOM - Saudades"),
+                song("official", "Preciso Desabafar", "Rogerio Som"),
+                upload("same", "Rogerio Som - Preciso Desabafar"),
+                upload("same", "Rogerio Som - Preciso Desabafar"),
+            ],
+        );
+        assert_eq!(found.iter().map(|s| s.video_id.as_str()).collect::<Vec<_>>(), ["same", "other"]);
     }
 
     #[test]

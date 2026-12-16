@@ -1,5 +1,6 @@
 //! The menus and dialogs opened over the app, one at a time.
 
+use dioxus::desktop::window;
 use dioxus::prelude::*;
 
 use super::icons::*;
@@ -10,6 +11,7 @@ use crate::app::app;
 use crate::core::strings::{self, plural, t, tf, Language};
 use crate::core::text::{self, file_size, song_count};
 use crate::core::{rt, user_message};
+use crate::data::covers::OWN_PREFIX;
 use crate::data::downloads::Quality;
 use crate::data::radio::{self, VersionKind};
 use crate::data::share::{self, Shared};
@@ -351,28 +353,65 @@ fn EditPlaylist(playlist: PlaylistSummary) -> Element {
     let name = use_signal(|| playlist.name.clone());
     let mut description = use_signal(|| playlist.description.clone().unwrap_or_default());
     let empty = name.read().trim().is_empty();
-    let save = move |()| {
-        if !name.peek().trim().is_empty() {
-            close();
-            change(app().library.edit_playlist(id, &name.peek(), &description.peek()));
+    // The user's own image, as it will be saved.
+    let before = playlist.artwork.clone().filter(|a| a.starts_with(OWN_PREFIX));
+    let mut own = use_signal(|| before.clone());
+    let mut failed = use_signal(|| false);
+    let save = {
+        let before = before.clone();
+        move |()| {
+            if !name.peek().trim().is_empty() {
+                close();
+                change(app().library.edit_playlist(id, &name.peek(), &description.peek()));
+                if *own.peek() != before {
+                    change(app().library.set_own_cover(id, own.peek().as_deref()));
+                }
+            }
         }
+    };
+    let choose = move |()| {
+        spawn(async move {
+            let dialog = rfd::AsyncFileDialog::new()
+                .set_title(t("cover_choose"))
+                .add_filter(t("cover_files"), &["jpg", "jpeg", "png", "webp", "gif"])
+                .set_parent(&window().window);
+            let Some(file) = dialog.pick_file().await else { return };
+            let path = file.path().to_path_buf();
+            let added = rt::run(async move { tokio::task::spawn_blocking(move || app().covers.add_own(&path)).await }).await;
+            match added.map_err(anyhow::Error::from).and_then(|r| r) {
+                Ok(cover) => {
+                    own.set(Some(cover));
+                    failed.set(false);
+                }
+                Err(e) => {
+                    log::warn!("could not use the image: {e}");
+                    failed.set(true);
+                }
+            }
+        });
     };
     rsx! {
         Dialog {
             title: t("playlist_details"),
             actions: rsx! {
                 {cancel_button()}
-                TextBtn { label: t("action_save"), disabled: empty, onclick: save }
+                TextBtn { label: t("action_save"), disabled: empty, onclick: save.clone() }
             },
             div { class: "row g16", style: "align-items:flex-start",
-                Art { seed: playlist_seed(id), label: playlist.name.clone(), url: playlist.artwork.clone(), size: 120, radius: 8 }
+                div { class: "cover-side",
+                    CoverButton { seed: playlist_seed(id), label: playlist.name.clone(), url: own().or(playlist.auto_artwork.clone()), size: 120, onclick: choose }
+                    if own.read().is_some() {
+                        TextBtn { label: t("cover_remove"), class: "c2", onclick: move |_| own.set(None) }
+                    }
+                }
                 div { class: "col g12 grow",
-                    TextField { value: name, placeholder: t("playlist_name"), max: 80, focus: true, onenter: save }
+                    TextField { value: name, placeholder: t("playlist_name"), max: 80, focus: true, onenter: save.clone() }
                     textarea { class: "field area", value: "{description}", placeholder: t("playlist_description"), "aria-label": t("playlist_description"),
                         maxlength: "300", rows: "3", spellcheck: "false", oninput: move |e| description.set(e.value()),
                     }
                 }
             }
+            if failed() { div { class: "body-s err", role: "alert", {t("cover_error")} } }
         }
     }
 }

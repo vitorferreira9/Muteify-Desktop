@@ -91,6 +91,7 @@ fn TopLevel(playlists: Vec<PlaylistSummary>, folders: Vec<Folder>, liked: i64) -
             playing: PLAYBACK.read().is_from("liked"),
             art: liked_art(44, 6),
             onclick: move |_| open(Route::Liked),
+            onplay: move |_| play_liked(),
         }
         for item in shelf(&playlists, &folders, None) {
             match item {
@@ -133,6 +134,7 @@ fn PlaylistRow(playlist: PlaylistSummary, #[props(default)] movable: bool) -> El
             playlist: Some(id),
             shelf: movable.then_some(ShelfId::Playlist(id)),
             onclick: move |_| open(Route::Playlist(id)),
+            onplay: move |_| playlist::start(id),
             onmenu: move |_| show(Overlay::Playlist { playlist: menu.clone(), folders: true }),
         }
     }
@@ -202,6 +204,10 @@ fn Albums(albums: Vec<AlbumSummary>) -> Element {
                 artwork: album.artwork.clone(),
                 open: *NAV.read().current() == album_route(&album),
                 playing: PLAYBACK.read().is_from(&format!("album:{}", album.id)),
+                onplay: {
+                    let album = album.clone();
+                    move |_| play_album(&album)
+                },
                 onclick: move |_| open(album_route(&album)),
             }
         }
@@ -218,6 +224,13 @@ fn play_songs(tracks: &[Track], start: Option<usize>, source: &str, origin: Orig
     if !tracks.is_empty() {
         app().player.play(queue_of(tracks), start.unwrap_or(0), Some(source.to_string()), Some(origin));
     }
+}
+
+/// Plays the liked songs from the library, in the order their page shows them.
+fn play_liked() {
+    let entries = playlist::arranged(app().library.favorites().unwrap_or_default(), playlist::sort_in(&PREFS.peek().sorts, LIKED));
+    let tracks: Vec<Track> = entries.into_iter().map(|e| e.track).collect();
+    play_songs(&tracks, None, "liked", Origin { kind: OriginKind::Playlist, name: t("liked_songs") });
 }
 
 /// Plays an album from its card, without opening it.

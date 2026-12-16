@@ -1,9 +1,9 @@
 //! Covers kept on disk, so they show offline and are not downloaded again, and the color a
-//! screen takes from one.
+//! screen takes from one. Images the user picks for a playlist are kept apart, for good.
 
 use sha2::{Digest, Sha256};
-use std::collections::HashMap;
-use std::path::PathBuf;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::SystemTime;
 
@@ -12,15 +12,22 @@ use crate::core::http;
 const CACHE_BYTES: u64 = 256 << 20;
 const MAX_COVER_BYTES: usize = 8 << 20;
 
+/// Marks, in place of a web address, the name of an image the user picked.
+pub const OWN_PREFIX: &str = "own:";
+/// Side of the square such an image is kept as, at most.
+const OWN_SIDE: u32 = 640;
+
 pub struct Covers {
     dir: PathBuf,
+    own: PathBuf,
     tints: Mutex<HashMap<String, Option<(u8, u8, u8)>>>,
 }
 
 impl Covers {
-    pub fn new(dir: PathBuf) -> Self {
+    /// `dir` is a cache; `own` holds the images the user picked.
+    pub fn new(dir: PathBuf, own: PathBuf) -> Self {
         let _ = std::fs::create_dir_all(&dir);
-        let covers = Self { dir, tints: Mutex::default() };
+        let covers = Self { dir, own, tints: Mutex::default() };
         covers.trim();
         covers
     }
@@ -45,8 +52,37 @@ impl Covers {
         }
     }
 
+    /// Keeps the middle square of the image in `file` and returns the cover it makes. Each has
+    /// a name of its own, so a changed cover is never mistaken for the one before.
+    pub fn add_own(&self, file: &Path) -> anyhow::Result<String> {
+        use image::ImageDecoder;
+        let mut decoder = image::ImageReader::open(file)?.with_guessed_format()?.into_decoder()?;
+        let turned = decoder.orientation()?;
+        let mut image = image::DynamicImage::from_decoder(decoder)?;
+        image.apply_orientation(turned);
+        std::fs::create_dir_all(&self.own)?;
+        let name = format!("{:032x}", rand::random::<u128>());
+        let mut jpeg = Vec::new();
+        square(&image).write_with_encoder(image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 90))?;
+        std::fs::write(self.own.join(&name), jpeg)?;
+        Ok(format!("{OWN_PREFIX}{name}"))
+    }
+
+    /// Deletes the user's images that no playlist in `used` shows any more.
+    pub fn sweep_own(&self, used: &HashSet<String>) {
+        for entry in std::fs::read_dir(&self.own).into_iter().flatten().flatten() {
+            if !used.contains(&format!("{OWN_PREFIX}{}", entry.file_name().to_string_lossy())) {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
+    }
+
     /// The image at `url`, from disk or the network; None when it cannot be had.
     pub async fn get(&self, url: &str) -> Option<Vec<u8>> {
+        if let Some(name) = url.strip_prefix(OWN_PREFIX) {
+            let valid = !name.is_empty() && name.bytes().all(|b| b.is_ascii_hexdigit());
+            return if valid { tokio::fs::read(self.own.join(name)).await.ok() } else { None };
+        }
         if !url.starts_with("https://") {
             return None;
         }
@@ -81,6 +117,16 @@ impl Covers {
         let light = tokio::task::spawn_blocking(move || Some(lightness(&image::load_from_memory(&bytes).ok()?))).await.ok()??;
         Some((0.26 / light.max(0.01)).clamp(0.28, 3.2))
     }
+}
+
+/// The middle square of `image`, no larger than covers are drawn; see-through parts turn dark.
+fn square(image: &image::DynamicImage) -> image::RgbImage {
+    let side = image.width().min(image.height());
+    let cut = image.crop_imm((image.width() - side) / 2, (image.height() - side) / 2, side, side);
+    let cut = if side > OWN_SIDE { cut.resize_exact(OWN_SIDE, OWN_SIDE, image::imageops::FilterType::Lanczos3) } else { cut };
+    let mut flat = image::RgbaImage::from_pixel(cut.width(), cut.height(), image::Rgba([24, 24, 24, 255]));
+    image::imageops::overlay(&mut flat, &cut.to_rgba8(), 0, 0);
+    image::DynamicImage::ImageRgba8(flat).into_rgb8()
 }
 
 /// The cover's mean lightness, from 0 to 1.
@@ -150,6 +196,26 @@ mod tests {
             let (r, g, b) = to_rgb(to_hsl(color));
             assert_eq!([r, g, b], color.map(|c| (c * 255.0f32).round() as u8));
         }
+    }
+
+    #[tokio::test]
+    async fn keeps_the_images_in_use() {
+        let dir = std::env::temp_dir().join(format!("muteify-covers-{:x}", rand::random::<u64>()));
+        let covers = Covers::new(dir.join("cache"), dir.join("own"));
+        let file = dir.join("wide.png");
+        image::RgbaImage::from_fn(1600, 900, |x, _| image::Rgba(if (350..1250).contains(&x) { [200, 30, 30, 255] } else { [0, 0, 255, 255] }))
+            .save(&file)
+            .unwrap();
+        let (kept, dropped) = (covers.add_own(&file).unwrap(), covers.add_own(&file).unwrap());
+        let image = image::load_from_memory(&covers.get(&kept).await.unwrap()).unwrap().to_rgb8();
+        assert_eq!(image.dimensions(), (640, 640));
+        assert!(image.get_pixel(4, 320).0[0] > 150, "the sides are cut off");
+        covers.sweep_own(&HashSet::from([kept.clone()]));
+        assert!(covers.get(&kept).await.is_some() && covers.get(&dropped).await.is_none());
+        assert!(covers.get("own:../wide.png").await.is_none());
+        std::fs::write(&file, "not an image").unwrap();
+        assert!(covers.add_own(&file).is_err());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

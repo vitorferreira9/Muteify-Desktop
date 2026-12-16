@@ -135,6 +135,7 @@ Everything is in `%LOCALAPPDATA%\Muteify\Data`, or in `MUTEIFY_HOME` when it is 
 | `library.db` | The library: the Android app's tables, plus `track_details` and the columns for order and dates |
 | `settings.json` | Settings |
 | `covers`, `lyrics` | Caches |
+| `playlist-covers` | Images the user chose for playlists; those no playlist shows are deleted at start |
 | `downloads` | Offline songs |
 | `updates` | A downloaded installer |
 | `webview` | WebView2's own data |

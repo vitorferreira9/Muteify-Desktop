@@ -465,4 +465,11 @@
     <string name="date_day">%2$s %1$d, %3$d</string>
     <string name="date_month">%1$s %2$s</string>
     <string name="sort_by_named">Sort by: %1$s</string>
+    <string name="search_alternative">Explore alternative versions</string>
+    <string name="search_alternative_title">Unofficial versions</string>
+    <string name="search_alternative_empty">No unofficial versions found.</string>
+    <string name="cover_choose">Choose image</string>
+    <string name="cover_remove">Remove image</string>
+    <string name="cover_error">Couldn\'t use this image. Try a JPEG, PNG, WebP or GIF file.</string>
+    <string name="cover_files">Images</string>
 </resources>

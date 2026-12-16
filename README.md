@@ -79,6 +79,8 @@ with a share code.
   artist, album, date added, release date or duration.
 - Click a song to open its album, and an artist to open their page.
 - Create your own playlists, with a 2×2 mosaic cover of their songs.
+- Give any playlist a cover of your own: click its cover and choose an image.
+- Play a playlist or an album straight from its cover in the side library, without opening it.
 - A playlist's header takes its cover's color. Search inside it by title, artist or album,
   accents ignored.
 - Similar songs suggests what to add at the end of a playlist, and Other versions finds
@@ -89,6 +91,8 @@ with a share code.
   per artist you play most, and Spotify's charts.
 - Explore: YouTube Music's charts and top artists by country, genres and popular podcasts.
 - Artist pages, albums and podcasts.
+- Explore alternative versions, on the search page, lists what users uploaded: covers, live
+  takes and songs that were never released officially.
 - Search covers your library and YouTube Music. Type part of a lyric and Muteify finds the
   song.
 

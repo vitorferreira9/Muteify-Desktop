@@ -4,11 +4,12 @@
 use dioxus::prelude::*;
 
 use super::icons::*;
-use super::state::{show, Credits, Overlay, Song};
+use super::state::{show, Credits, Overlay, Song, PLAYBACK};
 use crate::app::app;
 use crate::core::rt;
 use crate::core::strings::{t, tf};
 use crate::core::text::{self, duration, initials, java_hash, meta_line, mosaic_urls};
+use crate::data::covers::OWN_PREFIX;
 use crate::model::{Provider, RemoteSong, ShelfId, Track};
 use crate::player::queue::{QueueItem, Shuffle};
 
@@ -39,7 +40,7 @@ pub fn gradient_for(seed: &str) -> String {
 
 /// A cover as the web view loads it: through the local server, which keeps it on disk.
 pub fn cover_url(url: &str) -> String {
-    if url.starts_with("http") { format!("{}/cover?u={}", app().server, urlencoding::encode(url)) } else { url.to_string() }
+    if url.starts_with("http") || url.starts_with(OWN_PREFIX) { format!("{}/cover?u={}", app().server, urlencoding::encode(url)) } else { url.to_string() }
 }
 
 pub fn playlist_seed(id: i64) -> String {
@@ -65,6 +66,18 @@ pub fn Art(seed: String, label: String, url: Option<String>, size: u32, radius: 
             } else if let Some(url) = &url {
                 img { src: cover_url(url), alt: "", loading: "lazy" }
             }
+        }
+    }
+}
+
+/// A playlist's cover that can be changed: pointing at it says so.
+#[component]
+pub fn CoverButton(seed: String, label: String, url: Option<String>, size: u32, onclick: EventHandler<()>) -> Element {
+    let choose = t("cover_choose");
+    rsx! {
+        button { class: "cover-btn", "aria-label": "{choose}", onclick: move |_| onclick.call(()),
+            Art { seed, label, url, size, radius: 8, initials_on: true }
+            span { class: "veil", {icon(O_EDIT, size / 5)} "{choose}" }
         }
     }
 }
@@ -504,6 +517,8 @@ pub fn Row(
     /// Drawn in the cover's place.
     #[props(default)] art: Option<Element>,
     #[props(default)] onclick: Option<EventHandler<()>>,
+    /// Plays what a click would open, with a button on its cover.
+    #[props(default)] onplay: Option<EventHandler<()>>,
     #[props(default)] onmenu: Option<EventHandler<()>>,
     #[props(default)] drag: bool,
     /// What the user can move up and down in the library.
@@ -534,8 +549,14 @@ pub fn Row(
             run.call(());
         }
     };
+    // `playing` also marks what is paused, which the button resumes.
+    let pause = playing && (onplay.is_none() || PLAYBACK.read().is_playing());
     let play = rsx! {
-        if song {
+        if let Some(play) = onplay {
+            IconBtn { shape: if pause { F_PAUSE } else { F_PLAY_ARROW }, label: if pause { t("action_pause") } else { tf("play_named", &[&title]) }, class: "row-play",
+                onclick: move |_| play.call(()),
+            }
+        } else if song {
             IconBtn { shape: if playing { F_PAUSE } else { F_PLAY_ARROW }, label: if playing { t("action_pause") } else { tf("play_named", &[&title]) }, class: "row-play",
                 onclick: move |_| if playing { app().player.toggle() } else { run() },
             }
@@ -571,7 +592,7 @@ pub fn Row(
             if let Some(index) = index {
                 span { class: "lead idx", span { class: "body-m", if playing { {playing_mark()} } else { "{index}" } } {play.clone()} }
             }
-            if let Some(art) = art { {art} } else if !compact {
+            if let Some(art) = art { span { class: "lead", {art} {play} } } else if !compact {
                 span { class: if index.is_none() { "lead" },
                     Art { seed, label: title.clone(), url: artwork, size: 44, radius: 6 }
                     if index.is_none() { {play} }

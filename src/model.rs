@@ -65,7 +65,10 @@ pub struct PlaylistSummary {
     pub name: String,
     pub description: Option<String>,
     pub source_label: String,
+    /// The cover shown: the user's own image, else `auto_artwork`.
     pub artwork: Option<String>,
+    /// The cover it has by itself, from its source or its songs.
+    pub auto_artwork: Option<String>,
     pub track_count: i64,
     pub total_duration_ms: i64,
     /// Made in Muteify, not imported: no source to sync, and tracks can be added to it.
@@ -248,6 +251,8 @@ pub struct RemoteSong {
     pub thumbnail: Option<String>,
     /// Official audio track, the cleanest source for a song.
     pub is_song: bool,
+    /// Sent by a user rather than by the artist or label: covers, live takes, rarities.
+    pub is_upload: bool,
     /// The album's page, when the catalog links it.
     pub album_id: Option<String>,
     /// Names and pages of the artists the catalog links.
