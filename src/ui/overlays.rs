@@ -23,7 +23,6 @@ pub fn Overlays() -> Element {
     let Some(open) = OVERLAY() else { return rsx! {} };
     match open {
         Overlay::Track(song) => rsx! { TrackMenu { song } },
-        Overlay::AddToPlaylist(song) => rsx! { AddToPlaylist { song } },
         Overlay::NewPlaylistFor(song) => rsx! {
             NameDialog { title: t("new_playlist"), placeholder: t("playlist_name"), action: t("action_create"),
                 confirm: move |name: String| {
@@ -169,7 +168,12 @@ fn TrackMenu(song: Song) -> Element {
     };
     let enqueue_last = enqueue.clone();
     let enqueue_next = enqueue;
-    let (favorite, add) = (song.item.clone(), song.clone());
+    let (favorite, seed) = (song.item.clone(), song.item.clone());
+    // Only the song playing now has a timer and lyrics to open.
+    let playing = use_memo({
+        let item = song.item.clone();
+        move || PLAYBACK.read().current().is_some_and(|now| now.same_song(&item))
+    });
     let (title, artist) = (song.credits.title.clone(), song.credits.artist.clone());
     let (album, by) = (song.credits.clone(), song.credits.clone());
     rsx! {
@@ -184,10 +188,17 @@ fn TrackMenu(song: Song) -> Element {
                     act(favorite.clone(), t(if like { "toast_liked" } else { "toast_unliked" }), move |id| Ok(app().library.set_favorite(id, like)?));
                 },
             }
-            MenuOption { label: t("add_to_playlist"), shape: O_PLAYLIST_ADD, onclick: move |_| show(Overlay::AddToPlaylist(add.clone())) }
+            SubMenu { label: t("add_to_playlist"), shape: O_PLAYLIST_ADD, PlaylistPicker { song: song.clone() } }
             if song.playable {
                 MenuOption { label: t("play_next"), shape: O_PLAYLIST_PLAY, onclick: move |_| enqueue_next(true) }
                 MenuOption { label: t("add_to_queue"), shape: O_QUEUE_MUSIC, onclick: move |_| enqueue_last(false) }
+            }
+            if playing() {
+                SubMenu { label: t("sleep_timer"), shape: O_BEDTIME, {player::sleep_options()} }
+            }
+            div { class: "menu-divider" }
+            if song.playable {
+                MenuOption { label: t("play_radio"), shape: O_RADIO, onclick: move |_| play_radio(seed.clone()) }
             }
             MenuOption { label: t("go_to_album"), shape: O_ALBUM, onclick: move |_| album.open_album() }
             for name in text::artists(&by.artist) {
@@ -201,7 +212,16 @@ fn TrackMenu(song: Song) -> Element {
             if song.versions {
                 MenuOption { label: t("versions_explore"), shape: O_LIBRARY_MUSIC, onclick: move |_| show(Overlay::Versions { title: title.clone(), artist: artist.clone() }) }
             }
+            if playing() {
+                MenuOption { label: t("lyrics_title"), shape: O_LYRICS,
+                    onclick: move |_| {
+                        close();
+                        super::state::open(Route::Lyrics);
+                    },
+                }
+            }
             if let Some((playlist, index)) = song.remove {
+                div { class: "menu-divider" }
                 MenuOption { label: t("remove_from_playlist"), shape: O_REMOVE_CIRCLE_OUTLINE, danger: true,
                     onclick: move |_| {
                         close();
@@ -213,39 +233,50 @@ fn TrackMenu(song: Song) -> Element {
     }
 }
 
-/// How a playlist is described in a picker: imported ones name their source.
-fn about(p: &PlaylistSummary) -> String {
-    if p.local { song_count(p.track_count) } else { meta(&[Some(p.source_label.clone()), Some(song_count(p.track_count))]) }
+/// Plays the song and then others like it.
+fn play_radio(seed: QueueItem) {
+    close();
+    dioxus::core::spawn_forever(async move {
+        let found = rt::run(async move {
+            let track_id = if seed.is_saved() { seed.track_id } else { app().radio.track_id_for(&seed)? };
+            let seed = QueueItem { track_id, suggested: false, smart: false, ..seed };
+            Ok::<_, anyhow::Error>((track_id, app().radio.mix(seed).await?))
+        })
+        .await;
+        match found {
+            Ok((_, queue)) if queue.is_empty() => toast(t("error_radio")),
+            Ok((id, queue)) => app().player.play(queue, 0, Some(format!("radio:{id}")), None),
+            Err(e) => {
+                log::warn!("could not start a radio: {e:#}");
+                toast(user_message(&e, "error_radio"));
+            }
+        }
+    });
 }
 
+/// The playlists a song can go to, with a field to find one among many.
 #[component]
-fn AddToPlaylist(song: Song) -> Element {
+fn PlaylistPicker(song: Song) -> Element {
     let playlists = use_db(|| app().library.playlists());
+    let filter = use_signal(String::new);
+    let wanted = playlist::fold(filter.read().trim());
+    let found: Vec<_> = playlists().into_iter().filter(|p| playlist::fold(&p.name).contains(&wanted)).collect();
     let for_new = song.clone();
     rsx! {
-        Dialog { title: t("add_to_playlist"), subtitle: song.credits.title.clone(), actions: cancel_button(),
-            div { class: "scroll",
-                button { class: "pick lime", onclick: move |_| show(Overlay::NewPlaylistFor(for_new.clone())),
-                    span { class: "ico", {icon(O_ADD, 24)} }
-                    span { class: "title-s", {t("new_playlist")} }
-                }
-                for p in playlists() {
-                    button {
-                        key: "{p.id}",
-                        class: "pick",
-                        onclick: {
-                            let (item, id, name) = (song.item.clone(), p.id, p.name.clone());
-                            move |_| {
-                                close();
-                                act(item.clone(), tf("search_added_to", &[&name]), move |track| Ok(app().library.add_to_playlist(id, track)?));
-                            }
-                        },
-                        Art { seed: playlist_seed(p.id), label: p.name.clone(), url: p.artwork.clone(), size: 44, radius: 8 }
-                        span { class: "grow",
-                            div { class: "title-s line1", "{p.name}" }
-                            div { class: "body-s c2 line1", {about(&p)} }
+        FilterField { value: filter, placeholder: t("playlist_find") }
+        MenuOption { label: t("new_playlist"), shape: O_ADD, lime: true, onclick: move |_| show(Overlay::NewPlaylistFor(for_new.clone())) }
+        div { class: "menu-divider" }
+        div { class: "scroll",
+            if found.is_empty() && !wanted.is_empty() { div { class: "menu-note c2", {t("playlist_find_empty")} } }
+            for p in found {
+                MenuOption { key: "{p.id}", label: p.name.clone(),
+                    onclick: {
+                        let (item, id, name) = (song.item.clone(), p.id, p.name.clone());
+                        move |_| {
+                            close();
+                            act(item.clone(), tf("search_added_to", &[&name]), move |track| Ok(app().library.add_to_playlist(id, track)?));
                         }
-                    }
+                    },
                 }
             }
         }

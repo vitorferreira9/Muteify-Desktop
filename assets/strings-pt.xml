@@ -461,6 +461,10 @@
     <string name="view_list">Lista</string>
     <string name="playlist_details">Nome e detalhes</string>
     <string name="playlist_description">Adicione uma descrição opcional</string>
+    <string name="play_radio">Tocar rádio da música</string>
+    <string name="error_radio">Não foi possível iniciar a rádio desta música agora.</string>
+    <string name="playlist_find">Procurar uma playlist</string>
+    <string name="playlist_find_empty">Nenhuma playlist com esse nome.</string>
     <string name="go_to_album">Ir para o álbum</string>
     <string name="go_to_artist">Ir para %1$s</string>
     <string name="album_missing">Nenhum álbum encontrado para esta música.</string>

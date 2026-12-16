@@ -764,13 +764,62 @@ const PLACE_MENU: &str = "
         const { width, height } = menu.getBoundingClientRect();
         menu.style.left = `${Math.max(8, Math.min(at.x, innerWidth - width - 8))}px`;
         menu.style.top = `${at.y + height > innerHeight - 8 ? Math.max(8, at.y - height) : at.y}px`;
-        menu.style.visibility = 'visible';
+        menu.style.opacity = 1;
         menu.focus();
     }";
 
-/// A menu that opens at the pointer. Its options are `MenuOption`s.
+/// Puts the open submenu beside its option, on the side with room, and the keyboard in its
+/// search field. The height is fixed so the list does not jump as a search narrows it.
+const PLACE_SUBMENU: &str = "
+    const sub = document.getElementById('submenu');
+    if (sub) {
+        const from = sub.parentElement.getBoundingClientRect();
+        const { width, height } = sub.getBoundingClientRect();
+        const right = from.right + width <= innerWidth - 8;
+        sub.style.left = `${right ? from.right : Math.max(8, from.left - width)}px`;
+        sub.style.top = `${Math.max(8, Math.min(from.top - 4, innerHeight - height - 8))}px`;
+        sub.style.height = `${height}px`;
+        sub.style.opacity = 1;
+        sub.querySelector('input')?.focus();
+    }";
+
+/// How long the pointer rests on an option before submenus open or close, so that crossing
+/// other options on the way to a submenu does not close it.
+const SUBMENU_DELAY: u64 = 180;
+
+/// The submenu open in a menu, by its label, and the one the pointer asks for.
+#[derive(Clone, Copy)]
+struct Submenus {
+    open: Signal<Option<String>>,
+    wanted: Signal<Option<String>>,
+}
+
+impl Submenus {
+    fn new() -> Self {
+        Self { open: Signal::new(None), wanted: Signal::new(None) }
+    }
+    fn point_at(mut self, label: Option<String>) {
+        self.wanted.set(label.clone());
+        if *self.open.peek() == label {
+            return;
+        }
+        spawn(async move {
+            super::state::wait(SUBMENU_DELAY).await;
+            if *self.wanted.peek() == label && *self.open.peek() != label {
+                self.open.set(label);
+            }
+        });
+    }
+    fn show(mut self, label: String) {
+        self.wanted.set(Some(label.clone()));
+        self.open.set(Some(label));
+    }
+}
+
+/// A menu that opens at the pointer. Its options are `MenuOption`s and `SubMenu`s.
 #[component]
 pub fn Menu(#[props(default)] wide: bool, children: Element) -> Element {
+    use_context_provider(Submenus::new);
     rsx! {
         div { class: "menu-back", onclick: move |_| super::state::close(), oncontextmenu: move |_| super::state::close(),
             div { id: "menu", class: if wide { "menu wide" } else { "menu" }, role: "menu", tabindex: "-1",
@@ -779,6 +828,34 @@ pub fn Menu(#[props(default)] wide: bool, children: Element) -> Element {
                 {children}
             }
         }
+    }
+}
+
+/// An option that opens more options beside it, when pointed at or clicked.
+#[component]
+pub fn SubMenu(label: String, shape: &'static str, children: Element) -> Element {
+    let menu = use_context::<Submenus>();
+    let open = menu.open.read().as_ref() == Some(&label);
+    let (pointed, clicked) = (label.clone(), label.clone());
+    rsx! {
+        div { class: "submenu", onmouseenter: move |_| menu.point_at(Some(pointed.clone())),
+            button { class: if open { "opt open" } else { "opt" }, role: "menuitem", "aria-haspopup": "menu", "aria-expanded": "{open}",
+                onclick: move |_| menu.show(clicked.clone()),
+                span { class: "c2", {icon(shape, 18)} }
+                span { class: "grow", "{label}" }
+                span { class: "c2", {icon(F_KEYBOARD_ARROW_RIGHT, 18)} }
+            }
+            if open { Flyout { label, {children} } }
+        }
+    }
+}
+
+#[component]
+fn Flyout(label: String, children: Element) -> Element {
+    // Its own options must not close it.
+    use_context_provider(Submenus::new);
+    rsx! {
+        div { id: "submenu", class: "menu sub", role: "menu", "aria-label": "{label}", onmounted: move |_| { document::eval(PLACE_SUBMENU); }, {children} }
     }
 }
 
@@ -795,9 +872,10 @@ pub fn MenuOption(
     #[props(default)] danger: bool,
     #[props(default)] lime: bool,
 ) -> Element {
+    let menu = use_context::<Submenus>();
     let tint = if danger { "err" } else if lime { "lime" } else { "c2" };
     rsx! {
-        button { class: if danger { "opt err" } else { "opt" }, role: "menuitem", onclick: move |_| onclick.call(()),
+        button { class: if danger { "opt err" } else { "opt" }, role: "menuitem", onmouseenter: move |_| menu.point_at(None), onclick: move |_| onclick.call(()),
             if let Some(shape) = shape { span { class: "{tint}", {icon(shape, 18)} } }
             span { class: "grow", "{label}" }
             if selected { span { class: "lime", {icon(O_CHECK, 18)} } }

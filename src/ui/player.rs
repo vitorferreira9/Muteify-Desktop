@@ -49,6 +49,27 @@ pub fn like_playing(like: bool) {
     }
 }
 
+/// Opens the menu of a song of the queue; podcast episodes have none.
+fn show_song_menu(item: &QueueItem) {
+    if item.episode {
+        return;
+    }
+    let source = PLAYBACK.peek().source.clone();
+    // A song that came from a playlist can leave it.
+    let remove = source.and_then(|s| s.strip_prefix("playlist:")?.parse::<i64>().ok()).filter(|_| item.is_saved()).and_then(|id| {
+        let entries = app().library.playlist_entries(id).unwrap_or_default();
+        Some((id, entries.iter().position(|e| e.track.id == item.track_id)?))
+    });
+    show(Overlay::Track(Song { credits: Credits::from(item), item: item.clone(), playable: true, versions: true, remove }));
+}
+
+fn show_playing_menu() {
+    let current = PLAYBACK.peek().current().cloned();
+    if let Some(item) = current {
+        show_song_menu(&item);
+    }
+}
+
 // The bar under everything
 
 #[component]
@@ -62,7 +83,7 @@ pub fn PlayerBar() -> Element {
     let mark = |on: bool| if on { "icon-btn small on" } else { "icon-btn small" };
     rsx! {
         footer { class: "player",
-            div { class: "now-bar",
+            div { class: "now-bar", oncontextmenu: move |_| show_playing_menu(),
                 if let Some(item) = current {
                     button { class: "now-art", "aria-label": t("panel_playing"), title: t("panel_playing"), onclick: move |_| toggle_panel(Panel::Playing),
                         Art { seed: item.artist.clone(), label: item.title.clone(), url: item.artwork.clone(), size: 56, radius: 6 }
@@ -188,8 +209,8 @@ fn NowPlaying(item: QueueItem) -> Element {
     };
     rsx! {
         div { class: "col g16", style: "--tint:{tint};padding:0 16px 16px",
-            div { class: "side-cover", Art { seed: item.artist.clone(), label: item.title.clone(), url: item.artwork.clone(), size: 0, radius: 10 } }
-            div { class: "row g8",
+            div { class: "side-cover", oncontextmenu: move |_| show_playing_menu(), Art { seed: item.artist.clone(), label: item.title.clone(), url: item.artwork.clone(), size: 0, radius: 10 } }
+            div { class: "row g8", oncontextmenu: move |_| show_playing_menu(),
                 div { class: "grow",
                     div { class: "headline-s bold line2", if item.episode { "{item.title}" } else { AlbumLink { credits: Credits::from(&item) } } }
                     div { class: "body-l c2 line2", if item.episode { "{item.artist}" } else { ArtistLinks { credits: Credits::from(&item) } } }
@@ -396,8 +417,10 @@ fn Queue() -> Element {
 #[component]
 fn QueueRow(item: QueueItem, index: Option<usize>, #[props(default)] fixed: bool) -> Element {
     let playing = index.is_none();
+    let for_menu = item.clone();
     rsx! {
         div {
+            oncontextmenu: move |_| show_song_menu(&for_menu),
             class: if playing { "queue-row" } else { "queue-row tap item" },
             role: if !playing { "button" },
             tabindex: if !playing { "0" },
@@ -526,34 +549,41 @@ fn sleep_label(minutes: i64) -> String {
 
 #[component]
 pub fn SleepMenu() -> Element {
+    rsx! {
+        Menu {
+            {menu_title(t("sleep_timer"))}
+            {sleep_options()}
+        }
+    }
+}
+
+/// The times to choose from, for the timer's own menu and the one of the song playing.
+pub fn sleep_options() -> Element {
     let (at, at_end) = {
         let state = PLAYBACK.read();
         (state.sleep_at, state.sleep_at_end)
     };
     rsx! {
-        Menu {
-            {menu_title(t("sleep_timer"))}
-            for minutes in SLEEP_MINUTES {
-                MenuOption { key: "{minutes}", label: sleep_label(minutes),
-                    onclick: move |_| {
-                        close();
-                        app().player.sleep_in(minutes as u64);
-                    },
-                }
-            }
-            MenuOption { label: t("sleep_end_of_track"), selected: at_end,
+        for minutes in SLEEP_MINUTES {
+            MenuOption { key: "{minutes}", label: sleep_label(minutes),
                 onclick: move |_| {
                     close();
-                    app().player.sleep_at_end(true);
+                    app().player.sleep_in(minutes as u64);
                 },
             }
-            if at.is_some() || at_end {
-                MenuOption { label: t("sleep_off"), danger: true,
-                    onclick: move |_| {
-                        close();
-                        app().player.sleep_at_end(false);
-                    },
-                }
+        }
+        MenuOption { label: t("sleep_end_of_track"), selected: at_end,
+            onclick: move |_| {
+                close();
+                app().player.sleep_at_end(true);
+            },
+        }
+        if at.is_some() || at_end {
+            MenuOption { label: t("sleep_off"), danger: true,
+                onclick: move |_| {
+                    close();
+                    app().player.sleep_at_end(false);
+                },
             }
         }
     }

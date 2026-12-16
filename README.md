@@ -48,7 +48,7 @@ with a share code.
 **Made for a computer**
 - Your library on the left, the page in the middle, what is playing or the queue on the
   right, and the player along the bottom. Both sides can be collapsed.
-- Right-click a song, playlist or folder for its menu, double-click a song to play it, and
+- Right-click a song (the one playing too), playlist or folder for its menu, double-click a song to play it, and
   drag songs to reorder them.
 - [Keyboard shortcuts](#keyboard-shortcuts), mouse back and forward buttons, and the media
   keys.

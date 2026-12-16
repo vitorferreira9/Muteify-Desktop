@@ -454,6 +454,10 @@
     <string name="view_list">List</string>
     <string name="playlist_details">Name and details</string>
     <string name="playlist_description">Add an optional description</string>
+    <string name="play_radio">Play song radio</string>
+    <string name="error_radio">Couldn\'t start this song\'s radio right now.</string>
+    <string name="playlist_find">Find a playlist</string>
+    <string name="playlist_find_empty">No playlist with that name.</string>
     <string name="go_to_album">Go to album</string>
     <string name="go_to_artist">Go to %1$s</string>
     <string name="album_missing">No album found for this song.</string>

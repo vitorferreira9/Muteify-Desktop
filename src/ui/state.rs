@@ -368,7 +368,6 @@ pub struct Song {
 #[derive(Clone, PartialEq)]
 pub enum Overlay {
     Track(Song),
-    AddToPlaylist(Song),
     NewPlaylistFor(Song),
     Versions { title: String, artist: String },
     Playlist { playlist: PlaylistSummary, folders: bool },

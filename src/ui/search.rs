@@ -376,6 +376,10 @@ fn TopSong(song: RemoteSong, query: Signal<String>) -> Element {
     rsx! {
         div { class: "px",
             button { class: "card top-result", "aria-label": tf("play_named", &[&song.title]),
+                oncontextmenu: {
+                    let song = song.clone();
+                    move |_| show(Overlay::Track(remote_song(&song, false)))
+                },
                 onclick: {
                     let song = song.clone();
                     move |_| {

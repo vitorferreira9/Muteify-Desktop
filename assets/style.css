@@ -433,12 +433,18 @@ button.card:hover:not(:disabled), .card.tap:hover { background: var(--surface-hi
 /* Dialogs and menus */
 .scrim { position: fixed; inset: 0; background: rgba(0,0,0,.65); z-index: 20; animation: fade .15s; display: flex; justify-content: center; align-items: center; padding: 24px; }
 .menu-back { position: fixed; inset: 0; z-index: 20; cursor: default; }
-.menu { position: fixed; visibility: hidden; min-width: 220px; max-width: 320px; max-height: calc(100vh - 16px); overflow-y: auto; padding: 4px; border-radius: 8px; background: #23261f; box-shadow: 0 16px 32px rgba(0,0,0,.6); outline: 0; animation: fade .1s; }
+/* Unseen until placed; not `visibility`, which would keep the keyboard out of it. */
+.menu { position: fixed; opacity: 0; min-width: 220px; max-width: 320px; max-height: calc(100vh - 16px); overflow-y: auto; padding: 4px; border-radius: 8px; background: #23261f; box-shadow: 0 16px 32px rgba(0,0,0,.6); outline: 0; animation: fade .1s; }
 .menu.wide { width: 320px; }
+.menu.sub { width: 280px; max-height: min(440px, calc(100vh - 16px)); display: flex; flex-direction: column; }
+.menu.sub .filter { width: auto; flex: none; margin: 2px 2px 4px; }
+.menu.sub .scroll { overflow-y: auto; min-height: 0; }
+.menu.sub .opt { flex: none; }
+.menu-note { padding: 10px 12px; font-size: 14px; }
 .menu-title { padding: 10px 12px 6px; font-size: 13px; line-height: 18px; font-weight: 700; }
 .menu-divider { height: 1px; background: rgba(255,255,255,.1); margin: 4px 0; }
 .opt { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border-radius: 4px; font-size: 14px; line-height: 20px; text-align: left; }
-.opt:hover, .opt:focus-visible { background: rgba(255,255,255,.1); outline: 0; }
+.opt:hover, .opt:focus-visible, .opt.open { background: rgba(255,255,255,.1); outline: 0; }
 .opt.big { padding: 10px 8px; border-radius: 8px; }
 .dialog { width: 100%; max-width: 420px; max-height: 100%; background: var(--surface-high); border-radius: 14px; padding: 24px; display: flex; flex-direction: column; gap: 16px; animation: fade .18s; }
 .dialog .field { background: var(--surface-highest); }
