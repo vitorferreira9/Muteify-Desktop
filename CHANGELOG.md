@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.3.0](https://github.com/vitorferreira9/Muteify-Desktop/compare/v0.2.0...v0.3.0) (2026-12-16)
+
+
+### Features
+
+* add songs to a playlist from a side panel, and edit its name and description ([9bd8654](https://github.com/vitorferreira9/Muteify-Desktop/commit/9bd86544016f3ac829500c261d84eb8a4d20e97c))
+* move playlists and folders up and down in the library ([9bd8654](https://github.com/vitorferreira9/Muteify-Desktop/commit/9bd86544016f3ac829500c261d84eb8a4d20e97c))
+* open a song's album and an artist's page by clicking their names ([9bd8654](https://github.com/vitorferreira9/Muteify-Desktop/commit/9bd86544016f3ac829500c261d84eb8a4d20e97c))
+* sort playlists and see when songs were added and released ([9bd8654](https://github.com/vitorferreira9/Muteify-Desktop/commit/9bd86544016f3ac829500c261d84eb8a4d20e97c))
+
 ## [0.2.0](https://github.com/vitorferreira9/Muteify-Desktop/compare/v0.1.0...v0.2.0) (2026-12-15)
 
 
