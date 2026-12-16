@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.5.0](https://github.com/vitorferreira9/Muteify-Desktop/compare/v0.4.0...v0.5.0) (2026-12-16)
+
+
+### Features
+
+* right-click the song playing, in the player bar, the side panel and the queue, for its menu ([a15cd18](https://github.com/vitorferreira9/Muteify-Desktop/commit/a15cd18b74b0415178ba37f0f7e4409f3b8ac711))
+
+
+### Bug Fixes
+
+* download offline playlists again ([2c60a3e](https://github.com/vitorferreira9/Muteify-Desktop/commit/2c60a3e35927f47cc52e568cbb7af45fbac103c1))
+
 ## [0.4.0](https://github.com/vitorferreira9/Muteify-Desktop/compare/v0.3.0...v0.4.0) (2026-12-16)
 
 
