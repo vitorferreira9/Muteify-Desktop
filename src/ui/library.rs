@@ -11,7 +11,8 @@ use super::state::*;
 use crate::app::app;
 use crate::core::strings::{plural, t, tf};
 use crate::core::text::song_count;
-use crate::model::{AlbumSummary, Folder, PlaylistSummary, Track};
+use crate::core::prefs::LIKED;
+use crate::model::{shelf, AlbumSummary, Folder, PlaylistSummary, ShelfId, Shelved, Track};
 use crate::player::queue::{Origin, OriginKind, QueueItem};
 
 pub fn album_route(album: &AlbumSummary) -> Route {
@@ -48,7 +49,7 @@ pub fn Sidebar(collapsed: bool) -> Element {
         LibraryPage::Folder(id) => {
             let folder = folders().into_iter().find(|f| f.id == id);
             rsx! {
-                if let Some(folder) = folder { FolderPage { folder, playlists: playlists() } }
+                if let Some(folder) = folder { FolderPage { folder, playlists: playlists(), folders: folders() } }
             }
         }
         LibraryPage::Albums => rsx! { Albums { albums: albums().into_iter().filter(|a| named(&a.title) || a.artist.as_deref().is_some_and(named)).collect::<Vec<_>>() } },
@@ -79,8 +80,6 @@ pub fn Sidebar(collapsed: bool) -> Element {
 
 #[component]
 fn TopLevel(playlists: Vec<PlaylistSummary>, folders: Vec<Folder>, liked: i64) -> Element {
-    // A playlist whose folder is gone shows at the top level.
-    let loose: Vec<PlaylistSummary> = playlists.iter().filter(|p| !p.folder_id.is_some_and(|id| folders.iter().any(|f| f.id == id))).cloned().collect();
     let empty = playlists.is_empty() && folders.is_empty();
     rsx! {
         Row {
@@ -93,12 +92,10 @@ fn TopLevel(playlists: Vec<PlaylistSummary>, folders: Vec<Folder>, liked: i64) -
             art: liked_art(44, 6),
             onclick: move |_| open(Route::Liked),
         }
-        for pinned in [true, false] {
-            for folder in folders.iter().filter(|f| f.pinned_at.is_some() == pinned).cloned() {
-                FolderRow { key: "folder-{folder.id}", folder }
-            }
-            for p in loose.iter().filter(|p| p.pinned == pinned).cloned() {
-                PlaylistRow { key: "playlist-{p.id}", playlist: p }
+        for item in shelf(&playlists, &folders, None) {
+            match item {
+                Shelved::Folder(folder) => rsx! { FolderRow { key: "folder-{folder.id}", folder } },
+                Shelved::Playlist(p) => rsx! { PlaylistRow { key: "playlist-{p.id}", playlist: p, movable: true } },
             }
         }
         if empty {
@@ -119,8 +116,9 @@ fn liked_art(size: u32, radius: u32) -> Element {
     }
 }
 
+/// `movable` in lists the user can arrange.
 #[component]
-fn PlaylistRow(playlist: PlaylistSummary) -> Element {
+fn PlaylistRow(playlist: PlaylistSummary, #[props(default)] movable: bool) -> Element {
     let id = playlist.id;
     let menu = playlist.clone();
     rsx! {
@@ -133,6 +131,7 @@ fn PlaylistRow(playlist: PlaylistSummary) -> Element {
             open: *NAV.read().current() == Route::Playlist(id),
             playing: PLAYBACK.read().is_from(&playlist::source(id)),
             playlist: Some(id),
+            shelf: movable.then_some(ShelfId::Playlist(id)),
             onclick: move |_| open(Route::Playlist(id)),
             onmenu: move |_| show(Overlay::Playlist { playlist: menu.clone(), folders: true }),
         }
@@ -150,6 +149,7 @@ fn FolderRow(folder: Folder) -> Element {
             seed: folder.name.clone(),
             pinned: folder.pinned_at.is_some(),
             folder: Some(id),
+            shelf: ShelfId::Folder(id),
             art: rsx! {
                 div { class: "art c2", style: "width:44px;height:44px;border-radius:6px;display:grid;place-items:center;background:var(--surface-highest)", {icon(O_FOLDER, 22)} }
             },
@@ -160,9 +160,8 @@ fn FolderRow(folder: Folder) -> Element {
 }
 
 #[component]
-fn FolderPage(folder: Folder, playlists: Vec<PlaylistSummary>) -> Element {
-    let mut inside: Vec<PlaylistSummary> = playlists.into_iter().filter(|p| p.folder_id == Some(folder.id)).collect();
-    inside.sort_by_key(|p| !p.pinned);
+fn FolderPage(folder: Folder, playlists: Vec<PlaylistSummary>, folders: Vec<Folder>) -> Element {
+    let inside = shelf(&playlists, &folders, Some(folder.id));
     let menu = folder.clone();
     rsx! {
         // A playlist dropped here leaves the folder.
@@ -179,7 +178,9 @@ fn FolderPage(folder: Folder, playlists: Vec<PlaylistSummary>) -> Element {
                 div { class: "body-s c2", {t("folder_empty_message")} }
             }
         }
-        for p in inside { PlaylistRow { key: "{p.id}", playlist: p } }
+        for item in inside {
+            if let Shelved::Playlist(p) = item { PlaylistRow { key: "{p.id}", playlist: p, movable: true } }
+        }
     }
 }
 
@@ -226,25 +227,22 @@ pub fn play_album(album: &AlbumSummary) {
 }
 
 #[component]
-fn Songs(tracks: Vec<Track>, source: String, origin: Origin, albums: bool) -> Element {
+fn Songs(tracks: Vec<Track>, source: String, origin: Origin) -> Element {
     let state = PLAYBACK.read();
     let playing = state.is_from(&source) && state.is_playing();
-    // Not every source tells the albums.
-    let albums = albums && tracks.iter().any(|t| t.album.is_some());
     let all = {
         let (tracks, source, origin) = (tracks.clone(), source.clone(), origin.clone());
         move |_| play_songs(&tracks, None, &source, origin.clone())
     };
     rsx! {
         div { class: "actions-bar", PlayFab { playing, disabled: tracks.is_empty(), onclick: all } }
-        if !tracks.is_empty() { {columns(albums)} }
+        if !tracks.is_empty() { {columns()} }
         div { class: "list",
             for (i, track) in tracks.iter().enumerate() {
                 SavedRow {
                     key: "{track.id}",
                     track: track.clone(),
                     index: i + 1,
-                    album: albums,
                     playing: state.is_current(&source, track.id),
                     onclick: {
                         let (tracks, source, origin) = (tracks.clone(), source.clone(), origin.clone());
@@ -258,16 +256,51 @@ fn Songs(tracks: Vec<Track>, source: String, origin: Origin, albums: bool) -> El
 
 #[component]
 pub fn Liked() -> Element {
-    let tracks = use_db(|| app().library.favorites())();
+    let entries = use_db(|| app().library.favorites());
+    playlist::use_details(entries);
+    let search = use_signal(String::new);
+    let query = search.read().trim().to_string();
+    let compact = PREFS.read().compact;
+    let shown = playlist::arranged(playlist::matching(&entries.read(), &query), playlist::sort_of(LIKED));
+    let tracks: Vec<Track> = shown.iter().map(|e| e.track.clone()).collect();
     let title = t("liked_songs");
+    let play = {
+        let (tracks, name) = (tracks.clone(), title.clone());
+        use_callback(move |start| play_songs(&tracks, start, "liked", Origin { kind: OriginKind::Playlist, name: name.clone() }))
+    };
+    let state = PLAYBACK.read();
     rsx! {
         Hero { seed: "", title: title.clone(), eyebrow: t("label_playlist"), art: liked_art(208, 8),
-            div { class: "c2", {song_count(tracks.len() as i64)} }
+            div { class: "c2", {song_count(entries.read().len() as i64)} }
         }
-        if tracks.is_empty() {
+        if entries.read().is_empty() {
             Empty { shape: O_FAVORITE_BORDER, title: t("favorites_empty_title"), message: t("favorites_empty_message") }
         } else {
-            Songs { tracks, source: "liked", origin: Origin { kind: OriginKind::Playlist, name: title }, albums: true }
+            div { class: "actions-bar",
+                PlayFab { playing: state.is_from("liked") && state.is_playing(), disabled: tracks.is_empty(), onclick: move |_| play.call(None) }
+                div { class: "row g8 tools",
+                    FilterField { value: search, placeholder: t("playlist_search") }
+                    playlist::SortButton { id: LIKED }
+                }
+            }
+            if tracks.is_empty() {
+                div { class: "px c2", {tf("playlist_search_empty", &[&query])} }
+            } else {
+                playlist::SortColumns { id: LIKED, compact }
+            }
+            div { class: "list listed",
+                for (i, entry) in shown.into_iter().enumerate() {
+                    SavedRow {
+                        key: "{entry.track.id}",
+                        playing: state.is_current("liked", entry.track.id),
+                        index: i + 1,
+                        columns: Columns { added_at: entry.added_at, released: entry.released },
+                        compact,
+                        track: entry.track,
+                        onclick: move |_| play.call(Some(i)),
+                    }
+                }
+            }
         }
     }
 }
@@ -281,7 +314,7 @@ pub fn Album(id: i64, title: String) -> Element {
         Hero { seed: title.clone(), title: title.clone(), eyebrow: t("label_album"), artwork: list.iter().find_map(|t| t.artwork.clone()),
             div { class: "c2", "{about}" }
         }
-        Songs { tracks: list, source: "album:{id}", origin: Origin { kind: OriginKind::Album, name: title }, albums: false }
+        Songs { tracks: list, source: "album:{id}", origin: Origin { kind: OriginKind::Album, name: title } }
     }
 }
 

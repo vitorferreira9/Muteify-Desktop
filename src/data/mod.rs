@@ -1,6 +1,7 @@
 //! The library and the services around it.
 
 pub mod covers;
+pub mod details;
 pub mod downloads;
 pub mod explore;
 pub mod library;

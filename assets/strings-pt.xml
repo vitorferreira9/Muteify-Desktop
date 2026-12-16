@@ -201,7 +201,6 @@
     <string name="delete_playlist">Excluir playlist</string>
     <string name="delete_playlist_title">Excluir playlist?</string>
     <string name="delete_playlist_message">\"%1$s\" será removida deste computador. As músicas continuam na biblioteca.</string>
-    <string name="rename_playlist">Renomear playlist</string>
     <string name="pin_to_library">Fixar na biblioteca</string>
     <string name="unpin_from_library">Desafixar da biblioteca</string>
     <string name="match_searching">Procurando no YouTube Music… %1$d de %2$d</string>
@@ -450,4 +449,27 @@
     <string name="volume_unmute">Ativar som</string>
     <string name="search_filter_empty">Nada com esse nome na biblioteca.</string>
     <string name="webview2_missing">O Muteify precisa do WebView2, da Microsoft. Instale-o pela página que vai abrir e abra o Muteify de novo.</string>
+    <string name="action_add">Adicionar</string>
+    <string name="column_added">Adicionada em</string>
+    <string name="column_released">Data de lançamento</string>
+    <string name="sort_by">Classificar por</string>
+    <string name="sort_custom">Ordem personalizada</string>
+    <string name="sort_recent">Adicionado recentemente</string>
+    <string name="sort_duration">Duração</string>
+    <string name="view_as">Ver como</string>
+    <string name="view_compact">Compacto</string>
+    <string name="view_list">Lista</string>
+    <string name="playlist_details">Nome e detalhes</string>
+    <string name="playlist_description">Adicione uma descrição opcional</string>
+    <string name="go_to_album">Ir para o álbum</string>
+    <string name="go_to_artist">Ir para %1$s</string>
+    <string name="album_missing">Nenhum álbum encontrado para esta música.</string>
+    <string name="artist_missing">Artista não encontrado.</string>
+    <string name="add_panel_songs">Músicas que combinam com %1$s</string>
+    <string name="move_up">Mover para cima</string>
+    <string name="move_down">Mover para baixo</string>
+    <string name="months_short">jan.,fev.,mar.,abr.,mai.,jun.,jul.,ago.,set.,out.,nov.,dez.</string>
+    <string name="date_day">%1$d de %2$s de %3$d</string>
+    <string name="date_month">%1$s de %2$s</string>
+    <string name="sort_by_named">Classificar por: %1$s</string>
 </resources>

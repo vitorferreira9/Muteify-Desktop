@@ -11,7 +11,7 @@ use crate::app::app;
 use crate::core::rt;
 use crate::core::strings::{t, tf};
 use crate::core::text::duration;
-use crate::data::youtube;
+use crate::data::{details, youtube};
 use crate::model::*;
 use crate::player::queue::{Origin, OriginKind, QueueItem};
 
@@ -150,6 +150,52 @@ fn ArtistPage(id: String, page: RemoteArtistPage) -> Element {
     }
 }
 
+/// Looks up the album of a song and opens it in its own place. Without one, goes back.
+#[component]
+pub fn FindAlbum(title: String, artist: String, album: Option<String>) -> Element {
+    let route = Route::FindAlbum { title: title.clone(), artist: artist.clone(), album: album.clone() };
+    let shown = album.clone().unwrap_or_else(|| title.clone());
+    let (found, retry) = use_load("error_ytm_open", move || {
+        let (title, artist, album) = (title.clone(), artist.clone(), album.clone());
+        async move { details::album_of(&title, &artist, album.as_deref()).await }
+    });
+    use_found(found, route, "album_missing", |(id, title)| Route::RemoteAlbum { id, title });
+    finding(found(), shown, retry)
+}
+
+/// [`FindAlbum`], for an artist of the song `title`.
+#[component]
+pub fn FindArtist(name: String, title: String) -> Element {
+    let route = Route::FindArtist { name: name.clone(), title: title.clone() };
+    let shown = name.clone();
+    let (found, retry) = use_load("error_ytm_open", move || {
+        let (name, title) = (name.clone(), title.clone());
+        async move { details::artist_of(&name, Some(&title)).await }
+    });
+    use_found(found, route, "artist_missing", |(id, name)| Route::RemoteArtist { id, name });
+    finding(found(), shown, retry)
+}
+
+type Found = Load<Option<(String, String)>>;
+
+fn use_found(found: Signal<Found>, route: Route, missing: &'static str, page: fn((String, String)) -> Route) {
+    use_effect(move || match &*found.read() {
+        Load::Ready(Some(it)) => NAV.write().found(&route, page(it.clone())),
+        Load::Ready(None) => {
+            NAV.write().forget(&route);
+            toast(t(missing));
+        }
+        _ => {}
+    });
+}
+
+fn finding(found: Found, title: String, retry: Callback<()>) -> Element {
+    match found {
+        Load::Failed(text) => rsx! { FailedPage { title, text, retry } },
+        _ => loading_page(&title),
+    }
+}
+
 #[component]
 pub fn RemoteAlbum(id: String, title: String) -> Element {
     let wanted = id.clone();
@@ -200,7 +246,7 @@ pub fn RemoteAlbum(id: String, title: String) -> Element {
                     },
                 }
             }
-            {columns(false)}
+            {columns()}
         }
         div { class: "list",
             for (i, track) in page.tracks.iter().enumerate() {

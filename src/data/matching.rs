@@ -255,6 +255,7 @@ mod tests {
             duration_ms: Some(seconds * 1000),
             thumbnail: None,
             is_song: true,
+            ..Default::default()
         }
     }
 

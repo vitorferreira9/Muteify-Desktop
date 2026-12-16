@@ -7,6 +7,7 @@ use crate::core::db::Db;
 use crate::core::prefs::PrefsStore;
 use crate::core::{data_dir, strings};
 use crate::data::covers::Covers;
+use crate::data::details::Details;
 use crate::data::downloads::Downloads;
 use crate::data::explore::Explore;
 use crate::data::library::Library;
@@ -28,6 +29,7 @@ pub struct App {
     pub lyrics: LyricsStore,
     pub explore: Explore,
     pub covers: Arc<Covers>,
+    pub details: Arc<Details>,
     pub downloads: Arc<Downloads>,
     pub player: Arc<Player>,
     pub updater: Arc<Updater>,
@@ -65,6 +67,7 @@ pub fn build(links: mpsc::UnboundedReceiver<String>, link: Option<String>) -> an
         sync: Sync::new(matching.clone()),
         lyrics: LyricsStore::new(dir.join("lyrics")),
         explore: Explore::new(library.clone(), dir.join("genre-covers.json")),
+        details: Details::new(library.clone()),
         updater: Updater::new(prefs.clone(), dir.join("updates")),
         db,
         prefs,

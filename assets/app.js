@@ -5,11 +5,11 @@ const send = (message) => dioxus.send(message);
 // Covers that fail to load leave the generated gradient under them visible.
 document.addEventListener("error", (e) => { if (e.target.tagName === "IMG") e.target.classList.add("failed"); }, true);
 document.addEventListener("load", (e) => { if (e.target.tagName === "IMG") e.target.classList.remove("failed"); }, true);
-document.addEventListener("contextmenu", (e) => { if (!e.target.closest("input, .code, .plain")) e.preventDefault(); });
+document.addEventListener("contextmenu", (e) => { if (!e.target.closest("input, textarea, .code, .plain")) e.preventDefault(); });
 
 const typing = () => {
   const el = document.activeElement;
-  return el?.tagName === "INPUT" && el.type !== "range";
+  return el?.tagName === "TEXTAREA" || (el?.tagName === "INPUT" && el.type !== "range");
 };
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" || (e.altKey && e.key === "ArrowLeft")) {
@@ -148,13 +148,24 @@ const finish = (e, cancelled) => {
 document.addEventListener("pointerup", (e) => finish(e, false));
 document.addEventListener("pointercancel", (e) => finish(e, true));
 
-// Drags a playlist of the library to a [data-folder]; an empty one takes it out of its folder.
+// Drags a [data-shelf] of the library (a playlist or a folder) before or after another of its
+// [data-group], or a playlist to a [data-folder]; an empty one takes it out of its folder.
 let carry = null;
-const overFolder = (e) => document.elementFromPoint(e.clientX, e.clientY)?.closest(".library [data-folder]") ?? null;
+const over = (e) => {
+  const el = document.elementFromPoint(e.clientX, e.clientY)?.closest(".library [data-folder], .library [data-shelf]");
+  if (!el || el === carry.row) return null;
+  const box = el.getBoundingClientRect();
+  const at = (e.clientY - box.top) / box.height;
+  const beside = carry.shelf && el.dataset.shelf && el.dataset.group === carry.group;
+  // The middle of a folder takes the playlist in; its edges are the places around it.
+  if (carry.playlist && el.dataset.folder !== undefined && (!beside || (at > 0.3 && at < 0.7))) return { el, how: "drop-on" };
+  return beside ? { el, how: at < 0.5 ? "drop-before" : "drop-after" } : null;
+};
 const aim = (target) => {
-  if (carry.target === target) return;
-  carry.target?.classList.remove("drop-on");
-  target?.classList.add("drop-on");
+  const old = carry.target;
+  if (old?.el === target?.el && old?.how === target?.how) return;
+  old?.el.classList.remove(old.how);
+  target?.el.classList.add(target.how);
   carry.target = target;
 };
 const dropCarry = (cancelled) => {
@@ -170,7 +181,10 @@ const dropCarry = (cancelled) => {
     setTimeout(() => { swallowClick = false; }, 50);
   }
   carry = null;
-  if (target) send({ kind: "file", playlist: c.playlist, folder: target.dataset.folder === "" ? null : Number(target.dataset.folder) });
+  if (!target) return;
+  const { folder, shelf } = target.el.dataset;
+  if (target.how === "drop-on") send({ kind: "file", playlist: Number(c.playlist), folder: folder === "" ? null : Number(folder) });
+  else send({ kind: "arrange", item: c.shelf, target: shelf, after: target.how === "drop-after" });
 };
 const scrollLibrary = () => {
   if (!carry?.live) return;
@@ -184,8 +198,8 @@ const scrollLibrary = () => {
 };
 document.addEventListener("pointerdown", (e) => {
   if (e.button !== 0) return;
-  const row = e.target.closest(".lib-list [data-playlist]");
-  if (row) carry = { row, playlist: Number(row.dataset.playlist), x: e.clientX, y: e.clientY, fromX: e.clientX, fromY: e.clientY, id: e.pointerId, live: false, target: null };
+  const row = e.target.closest(".lib-list [data-playlist], .lib-list [data-shelf]");
+  if (row) carry = { row, playlist: row.dataset.playlist, shelf: row.dataset.shelf, group: row.dataset.group, x: e.clientX, y: e.clientY, fromX: e.clientX, fromY: e.clientY, id: e.pointerId, live: false, target: null };
 });
 document.addEventListener("pointermove", (e) => {
   const c = carry;
@@ -199,7 +213,7 @@ document.addEventListener("pointermove", (e) => {
     const box = c.row.getBoundingClientRect();
     c.ghost = c.row.cloneNode(true);
     c.ghost.className = "track carry";
-    c.ghost.removeAttribute("data-playlist");
+    for (const name of ["playlist", "shelf", "folder"]) delete c.ghost.dataset[name];
     c.ghost.style.width = `${box.width}px`;
     document.querySelector(".app").append(c.ghost);
     c.row.classList.add("carried");
@@ -207,7 +221,7 @@ document.addEventListener("pointermove", (e) => {
     requestAnimationFrame(scrollLibrary);
   }
   c.ghost.style.transform = `translate(${c.x + 12}px, ${c.y + 8}px)`;
-  aim(overFolder(e));
+  aim(over(e));
 });
 document.addEventListener("pointerup", (e) => { if (carry?.id === e.pointerId) dropCarry(false); });
 document.addEventListener("pointercancel", (e) => { if (carry?.id === e.pointerId) dropCarry(true); });

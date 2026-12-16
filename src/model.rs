@@ -1,6 +1,8 @@
 //! The app's own types. What the online catalog returns is built into these, so a change on a
 //! service's side stays in the module that reads it.
 
+use serde::{Deserialize, Serialize};
+
 #[derive(Clone, PartialEq, Debug)]
 pub struct Track {
     pub id: i64,
@@ -18,6 +20,43 @@ pub struct Track {
 pub struct PlaylistEntry {
     pub track: Track,
     pub user_added: bool,
+    /// Its place in the playlist's own order, whatever order it is shown in.
+    pub place: usize,
+    /// When it joined the playlist, in milliseconds.
+    pub added_at: i64,
+    /// "2000-01-31", or only the year; None while unknown.
+    pub released: Option<String>,
+}
+
+/// What the songs of a playlist are sorted by.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum SortBy {
+    /// The playlist's own order, which the user can change.
+    #[default]
+    Custom,
+    Title,
+    Artist,
+    Album,
+    Added,
+    Released,
+    Duration,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub struct Sort {
+    pub by: SortBy,
+    pub descending: bool,
+}
+
+impl Sort {
+    /// `by` in the direction it is most useful in: dates start with the latest.
+    pub fn new(by: SortBy) -> Self {
+        Self { by, descending: matches!(by, SortBy::Added | SortBy::Released) }
+    }
+    /// What choosing `by` does: another sort, or the same one the other way around.
+    pub fn choose(self, by: SortBy) -> Self {
+        if self.by == by && by != SortBy::Custom { Self { by, descending: !self.descending } } else { Self::new(by) }
+    }
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -35,6 +74,8 @@ pub struct PlaylistSummary {
     /// When it was pinned, for the order of the pinned ones.
     pub pinned_at: Option<i64>,
     pub folder_id: Option<i64>,
+    /// Its place in the library on the left, once the user arranged it.
+    pub position: Option<i64>,
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -43,6 +84,78 @@ pub struct Folder {
     pub name: String,
     pub playlist_count: i64,
     pub pinned_at: Option<i64>,
+    pub position: Option<i64>,
+}
+
+/// Names a playlist or a folder in the library on the left: "playlist-5", "folder-2".
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ShelfId {
+    Folder(i64),
+    Playlist(i64),
+}
+
+impl std::fmt::Display for ShelfId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ShelfId::Folder(id) => write!(f, "folder-{id}"),
+            ShelfId::Playlist(id) => write!(f, "playlist-{id}"),
+        }
+    }
+}
+
+impl ShelfId {
+    pub fn parse(text: &str) -> Option<Self> {
+        let (kind, id) = text.split_once('-')?;
+        let id = id.parse().ok()?;
+        match kind {
+            "folder" => Some(ShelfId::Folder(id)),
+            "playlist" => Some(ShelfId::Playlist(id)),
+            _ => None,
+        }
+    }
+}
+
+/// A line of the library on the left.
+#[derive(Clone, PartialEq, Debug)]
+pub enum Shelved {
+    Folder(Folder),
+    Playlist(PlaylistSummary),
+}
+
+impl Shelved {
+    pub fn id(&self) -> ShelfId {
+        match self {
+            Shelved::Folder(f) => ShelfId::Folder(f.id),
+            Shelved::Playlist(p) => ShelfId::Playlist(p.id),
+        }
+    }
+    pub fn pinned(&self) -> bool {
+        match self {
+            Shelved::Folder(f) => f.pinned_at.is_some(),
+            Shelved::Playlist(p) => p.pinned,
+        }
+    }
+    fn position(&self) -> Option<i64> {
+        match self {
+            Shelved::Folder(f) => f.position,
+            Shelved::Playlist(p) => p.position,
+        }
+    }
+}
+
+/// The folder a playlist is listed in: a folder that is gone counts as none.
+pub fn folder_of(playlist: &PlaylistSummary, folders: &[Folder]) -> Option<i64> {
+    playlist.folder_id.filter(|id| folders.iter().any(|f| f.id == *id))
+}
+
+/// What `folder` lists, or the top level when None, in order: the pinned first, then what the
+/// user has not placed yet, then the rest as the user arranged it.
+pub fn shelf(playlists: &[PlaylistSummary], folders: &[Folder], folder: Option<i64>) -> Vec<Shelved> {
+    let top = folders.iter().filter(|_| folder.is_none()).cloned().map(Shelved::Folder);
+    let inside = playlists.iter().filter(|p| folder_of(p, folders) == folder).cloned().map(Shelved::Playlist);
+    let mut all: Vec<Shelved> = top.chain(inside).collect();
+    all.sort_by_key(|s| (!s.pinned(), s.position()));
+    all
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -125,7 +238,7 @@ pub struct ImportedPlaylist {
 }
 
 /// One song or video as the catalog lists it in playlists and search results.
-#[derive(Clone, PartialEq, Debug)]
+#[derive(Clone, PartialEq, Debug, Default)]
 pub struct RemoteSong {
     pub video_id: String,
     pub title: String,
@@ -135,6 +248,10 @@ pub struct RemoteSong {
     pub thumbnail: Option<String>,
     /// Official audio track, the cleanest source for a song.
     pub is_song: bool,
+    /// The album's page, when the catalog links it.
+    pub album_id: Option<String>,
+    /// Names and pages of the artists the catalog links.
+    pub artist_ids: Vec<(String, String)>,
 }
 
 impl RemoteSong {

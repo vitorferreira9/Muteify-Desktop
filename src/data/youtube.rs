@@ -72,12 +72,20 @@ pub async fn search_artists(query: &str) -> anyhow::Result<Vec<RemoteArtist>> {
     Ok(artist_rows(&search_page(query, SearchKind::Artists).await?))
 }
 
+/// Albums, and singles and EPs, named in `query`; the subtitle says the kind, artist and year.
+pub async fn search_albums(query: &str) -> anyhow::Result<Vec<RemoteAlbum>> {
+    let body = json!({ "query": query, "params": "EgWKAQIYAWoQEAMQBBAJEAoQBRAREBAQFQ%3D%3D" });
+    Ok(album_rows(&post("search", "pt", body).await?))
+}
+
 pub async fn artist(id: &str) -> anyhow::Result<RemoteArtistPage> {
     artist_page(&browse(id).await?).ok_or_else(|| user_error("error_ytm_unexpected"))
 }
 
 pub async fn album(id: &str) -> anyhow::Result<RemoteAlbumPage> {
-    album_page(&browse(id).await?).ok_or_else(|| user_error("error_ytm_unexpected"))
+    let mut page = album_page(&browse(id).await?).ok_or_else(|| user_error("error_ytm_unexpected"))?;
+    page.tracks.iter_mut().for_each(|t| t.album_id = Some(id.to_string()));
+    Ok(page)
 }
 
 /// First page of songs of a playlist page, such as an artist's full top songs.
@@ -225,12 +233,25 @@ fn unlinked_artists(runs: &[Value]) -> Vec<String> {
         .collect()
 }
 
-/// Artists and album of a byline such as "Artist • Album • Year".
-fn credits<'a>(runs: impl Iterator<Item = &'a Value> + Clone, fallback: &[Value]) -> (Vec<String>, Option<String>) {
+/// What a byline such as "Artist • Album • Year" says, with the pages it links.
+#[derive(Default)]
+struct Credits {
+    artists: Vec<String>,
+    artist_ids: Vec<(String, String)>,
+    album: Option<String>,
+    album_id: Option<String>,
+}
+
+fn credits<'a>(runs: impl Iterator<Item = &'a Value> + Clone, fallback: &[Value]) -> Credits {
     let text = |r: &Value| r["text"].as_str().map(str::to_string);
     let artists: Vec<String> = runs.clone().filter(|r| matches!(run_page_type(r), Some(ARTIST | CHANNEL))).filter_map(text).collect();
-    let album = runs.filter(|r| run_page_type(r) == Some(ALBUM)).find_map(text);
-    (if artists.is_empty() { unlinked_artists(fallback) } else { artists }, album)
+    let album = runs.clone().find(|r| run_page_type(r) == Some(ALBUM));
+    Credits {
+        artists: if artists.is_empty() { unlinked_artists(fallback) } else { artists },
+        artist_ids: runs.filter_map(|r| Some((text(r)?, opens(r, ARTIST)?))).collect(),
+        album: album.and_then(text),
+        album_id: album.and_then(|r| opens(r, ALBUM)),
+    }
 }
 
 fn items(response: &Value) -> Vec<RemoteSong> {
@@ -244,14 +265,16 @@ fn item(row: &Value) -> Option<RemoteSong> {
         .or_else(|| columns[0].iter().find_map(|r| text_of(r, "/navigationEndpoint/watchEndpoint/videoId")))
         .or_else(|| deep_text(row.get("overlay")?, "videoId"))?;
     let runs = columns[1..].iter().flat_map(|c| c.iter());
-    let (artists, album) = credits(runs.clone(), columns.get(1).copied().unwrap_or_default());
+    let credits = credits(runs.clone(), columns.get(1).copied().unwrap_or_default());
     let fixed = list(row, "/fixedColumns").iter().flat_map(|c| list(c, "/musicResponsiveListItemFixedColumnRenderer/text/runs"));
     let duration = fixed.chain(runs).filter_map(|r| r["text"].as_str().map(str::trim)).find(|t| is_duration(t));
     Some(RemoteSong {
         video_id,
         title,
-        artists,
-        album,
+        artists: credits.artists,
+        artist_ids: credits.artist_ids,
+        album: credits.album,
+        album_id: credits.album_id,
         duration_ms: duration.map(parse_clock),
         thumbnail: thumbnail(row.get("thumbnail")),
         is_song: deep_text(row, "musicVideoType").as_deref() == Some("MUSIC_VIDEO_TYPE_ATV"),
@@ -265,12 +288,14 @@ fn panel_items(response: &Value) -> Vec<RemoteSong> {
         .into_iter()
         .filter_map(|node| {
             let byline = list(node, "/longBylineText/runs");
-            let (artists, album) = credits(byline.iter(), byline);
+            let credits = credits(byline.iter(), byline);
             Some(RemoteSong {
                 video_id: text_of(node, "/videoId")?,
                 title: line(node, "/title/runs")?,
-                artists,
-                album,
+                artists: credits.artists,
+                artist_ids: credits.artist_ids,
+                album: credits.album,
+                album_id: credits.album_id,
                 duration_ms: text_of(node, "/lengthText/runs/0/text").filter(|t| is_duration(t.trim())).map(|t| parse_clock(t.trim())),
                 thumbnail: thumbnail(node.get("thumbnail")),
                 is_song: node.get("navigationEndpoint").and_then(|n| deep_text(n, "musicVideoType")).as_deref()
@@ -316,6 +341,21 @@ fn artist_rows(response: &Value) -> Vec<RemoteArtist> {
                 name: Some(runs_text(columns.first()?)).filter(|t| !t.is_empty())?,
                 thumbnail: thumbnail(row.get("thumbnail")),
                 subtitle: Some(detail.join(" • ")).filter(|d| !d.is_empty()),
+            })
+        })
+        .collect()
+}
+
+fn album_rows(response: &Value) -> Vec<RemoteAlbum> {
+    find_all(response, "musicResponsiveListItemRenderer")
+        .into_iter()
+        .filter_map(|row| {
+            let columns = columns(row);
+            Some(RemoteAlbum {
+                browse_id: opens(row, ALBUM)?,
+                title: Some(runs_text(columns.first()?)).filter(|t| !t.is_empty())?,
+                subtitle: columns.get(1).map(|c| runs_text(c)).unwrap_or_default(),
+                thumbnail: thumbnail(row.get("thumbnail")),
             })
         })
         .collect()
@@ -639,6 +679,8 @@ mod tests {
     async fn live_catalog() {
         let songs = search("djavan samurai", SearchKind::Songs).await.unwrap();
         assert!(songs[0].is_song && songs[0].duration_ms.is_some() && songs[0].thumbnail.is_some(), "{:?}", songs[0]);
+        assert!(songs[0].album_id.is_some() && !songs[0].artist_ids.is_empty(), "{:?}", songs[0]);
+        assert!(search_albums("djavan luz").await.unwrap().iter().any(|a| a.title == "Luz"));
         assert!(radio(&songs[0].video_id).await.unwrap().len() > 10);
         let artists = search_artists("djavan").await.unwrap();
         let page = artist(&artists[0].browse_id).await.unwrap();

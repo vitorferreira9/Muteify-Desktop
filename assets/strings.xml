@@ -197,7 +197,6 @@
     <string name="delete_playlist">Delete playlist</string>
     <string name="delete_playlist_title">Delete playlist?</string>
     <string name="delete_playlist_message">\"%1$s\" will be removed from this computer. Its songs stay in the library.</string>
-    <string name="rename_playlist">Rename playlist</string>
     <string name="pin_to_library">Pin to library</string>
     <string name="unpin_from_library">Unpin from library</string>
     <string name="match_searching">Searching YouTube Music… %1$d of %2$d</string>
@@ -443,4 +442,27 @@
     <string name="volume_unmute">Unmute</string>
     <string name="search_filter_empty">Nothing with that name in the library.</string>
     <string name="webview2_missing">Muteify needs Microsoft WebView2. Install it from the page about to open, then open Muteify again.</string>
+    <string name="action_add">Add</string>
+    <string name="column_added">Date added</string>
+    <string name="column_released">Release date</string>
+    <string name="sort_by">Sort by</string>
+    <string name="sort_custom">Custom order</string>
+    <string name="sort_recent">Recently added</string>
+    <string name="sort_duration">Duration</string>
+    <string name="view_as">View as</string>
+    <string name="view_compact">Compact</string>
+    <string name="view_list">List</string>
+    <string name="playlist_details">Name and details</string>
+    <string name="playlist_description">Add an optional description</string>
+    <string name="go_to_album">Go to album</string>
+    <string name="go_to_artist">Go to %1$s</string>
+    <string name="album_missing">No album found for this song.</string>
+    <string name="artist_missing">Artist not found.</string>
+    <string name="add_panel_songs">Songs that go with %1$s</string>
+    <string name="move_up">Move up</string>
+    <string name="move_down">Move down</string>
+    <string name="months_short">Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec</string>
+    <string name="date_day">%2$s %1$d, %3$d</string>
+    <string name="date_month">%1$s %2$s</string>
+    <string name="sort_by_named">Sort by: %1$s</string>
 </resources>

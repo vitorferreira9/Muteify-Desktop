@@ -220,6 +220,7 @@ mod tests {
             duration_ms: None,
             thumbnail: None,
             is_song: true,
+            ..Default::default()
         }
     }
 

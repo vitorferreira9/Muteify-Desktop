@@ -58,7 +58,7 @@ pub fn PlayerBar() -> Element {
     let idle = current.is_none();
     let has_lyrics = current.as_ref().is_some_and(|i| !i.episode);
     let on_lyrics = *NAV.read().current() == Route::Lyrics;
-    let panel = PANEL().filter(|_| !idle);
+    let panel = PANEL().filter(|_| !idle && ADDING.read().is_none());
     let mark = |on: bool| if on { "icon-btn small on" } else { "icon-btn small" };
     rsx! {
         footer { class: "player",
@@ -68,11 +68,11 @@ pub fn PlayerBar() -> Element {
                         Art { seed: item.artist.clone(), label: item.title.clone(), url: item.artwork.clone(), size: 56, radius: 6 }
                     }
                     div { class: "now-text",
-                        div { class: "title-s line1", title: "{item.title}", "{item.title}" }
+                        div { class: "title-s line1", if item.episode { "{item.title}" } else { AlbumLink { credits: Credits::from(&item) } } }
                         if let Some(text) = message {
                             div { class: "body-s err line1", title: "{text}", role: "alert", "{text}" }
                         } else {
-                            div { class: "body-s c2 line1", title: "{item.artist}", "{item.artist}" }
+                            div { class: "body-s c2 line1", if item.episode { "{item.artist}" } else { ArtistLinks { credits: Credits::from(&item) } } }
                         }
                     }
                     if !item.episode { PlayingFavorite { size: 20 } }
@@ -191,8 +191,8 @@ fn NowPlaying(item: QueueItem) -> Element {
             div { class: "side-cover", Art { seed: item.artist.clone(), label: item.title.clone(), url: item.artwork.clone(), size: 0, radius: 10 } }
             div { class: "row g8",
                 div { class: "grow",
-                    div { class: "headline-s bold line2", "{item.title}" }
-                    div { class: "body-l c2 line2", "{item.artist}" }
+                    div { class: "headline-s bold line2", if item.episode { "{item.title}" } else { AlbumLink { credits: Credits::from(&item) } } }
+                    div { class: "body-l c2 line2", if item.episode { "{item.artist}" } else { ArtistLinks { credits: Credits::from(&item) } } }
                 }
                 if !item.episode { PlayingFavorite { size: 24 } }
             }

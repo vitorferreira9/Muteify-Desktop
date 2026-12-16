@@ -90,3 +90,7 @@ pub const F_VOLUME_OFF: &str = r##"<path d="M16.5 12A4.5 4.5 0 0 0 14 7.97v2.21l
 pub const SIDE_PANEL: &str = r##"<path d="M3 4h18v16H3V4zm2 2v12h9V6H5zm11 0v12h3V6h-3z"/>"##;
 /// A compass, for Explore.
 pub const O_EXPLORE: &str = r##"<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16zm-5.5-2.5 7.51-3.49L17.5 6.5 9.99 9.99 6.5 17.5zM12 10.9a1.1 1.1 0 1 1 0 2.2 1.1 1.1 0 0 1 0-2.2z"/>"##;
+pub const O_ALBUM: &str = r##"<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16zm0-12.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zm0 5.5a1 1 0 1 1 0-2 1 1 0 0 1 0 2z"/>"##;
+pub const ARROW_UPWARD: &str = r##"<path d="m4 12 1.41 1.41L11 7.83V20h2V7.83l5.58 5.59L20 12l-8-8-8 8z"/>"##;
+pub const LIST: &str = r##"<path d="M4 10.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm0-6a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm0 12a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM7 19h14v-2H7v2zm0-6h14v-2H7v2zm0-8v2h14V5H7z"/>"##;
+pub const LIST_COMPACT: &str = r##"<path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/>"##;

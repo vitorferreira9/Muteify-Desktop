@@ -5,15 +5,15 @@ use dioxus::prelude::*;
 use super::icons::*;
 use super::kit::*;
 use super::state::*;
-use super::{importer, player};
+use super::{importer, player, playlist};
 use crate::app::app;
 use crate::core::strings::{self, plural, t, tf, Language};
-use crate::core::text::{file_size, song_count};
+use crate::core::text::{self, file_size, song_count};
 use crate::core::{rt, user_message};
 use crate::data::downloads::Quality;
 use crate::data::radio::{self, VersionKind};
 use crate::data::share::{self, Shared};
-use crate::model::{Folder, PlaylistSummary, Track};
+use crate::model::{Folder, PlaylistSummary, ShelfId, Track};
 use crate::player::queue::QueueItem;
 
 #[component]
@@ -51,14 +51,8 @@ pub fn Overlays() -> Element {
         },
         Overlay::Folder(folder) => rsx! { FolderMenu { folder } },
         Overlay::Share { id, name } => rsx! { ShareDialog { id, name } },
-        Overlay::RenamePlaylist(p) => rsx! {
-            NameDialog { title: t("rename_playlist"), placeholder: t("playlist_name"), action: t("action_save"), initial: p.name.clone(),
-                confirm: move |name: String| {
-                    close();
-                    change(app().library.rename_playlist(p.id, &name));
-                },
-            }
-        },
+        Overlay::EditPlaylist(playlist) => rsx! { EditPlaylist { playlist } },
+        Overlay::Sort(id) => rsx! { playlist::SortMenu { id } },
         Overlay::DeletePlaylist(p) => rsx! {
             ConfirmDialog { title: t("delete_playlist_title"), text: tf("delete_playlist_message", &[&p.name]), action: t("action_delete"),
                 confirm: move |_| change(app().library.delete_playlist(p.id)),
@@ -174,7 +168,8 @@ fn TrackMenu(song: Song) -> Element {
     let enqueue_last = enqueue.clone();
     let enqueue_next = enqueue;
     let (favorite, add) = (song.item.clone(), song.clone());
-    let (title, artist) = (song.title.clone(), song.artist.clone());
+    let (title, artist) = (song.credits.title.clone(), song.credits.artist.clone());
+    let (album, by) = (song.credits.clone(), song.credits.clone());
     rsx! {
         Menu {
             MenuOption {
@@ -191,6 +186,15 @@ fn TrackMenu(song: Song) -> Element {
             if song.playable {
                 MenuOption { label: t("play_next"), shape: O_PLAYLIST_PLAY, onclick: move |_| enqueue_next(true) }
                 MenuOption { label: t("add_to_queue"), shape: O_QUEUE_MUSIC, onclick: move |_| enqueue_last(false) }
+            }
+            MenuOption { label: t("go_to_album"), shape: O_ALBUM, onclick: move |_| album.open_album() }
+            for name in text::artists(&by.artist) {
+                MenuOption { key: "{name}", label: tf("go_to_artist", &[&name]), shape: F_PERSON,
+                    onclick: {
+                        let by = by.clone();
+                        move |_| by.open_artist(&name)
+                    },
+                }
             }
             if song.versions {
                 MenuOption { label: t("versions_explore"), shape: O_LIBRARY_MUSIC, onclick: move |_| show(Overlay::Versions { title: title.clone(), artist: artist.clone() }) }
@@ -217,7 +221,7 @@ fn AddToPlaylist(song: Song) -> Element {
     let playlists = use_db(|| app().library.playlists());
     let for_new = song.clone();
     rsx! {
-        Dialog { title: t("add_to_playlist"), subtitle: song.title.clone(), actions: cancel_button(),
+        Dialog { title: t("add_to_playlist"), subtitle: song.credits.title.clone(), actions: cancel_button(),
             div { class: "scroll",
                 button { class: "pick lime", onclick: move |_| show(Overlay::NewPlaylistFor(for_new.clone())),
                     span { class: "ico", {icon(O_ADD, 24)} }
@@ -298,11 +302,11 @@ fn Versions(title: String, artist: String) -> Element {
 fn PlaylistMenu(playlist: PlaylistSummary, folders: bool) -> Element {
     let p = playlist;
     let (id, pinned) = (p.id, p.pinned);
-    let (share, rename, moving, delete) = (p.clone(), p.clone(), p.clone(), p.clone());
+    let (share, edit, moving, delete) = (p.clone(), p.clone(), p.clone(), p.clone());
     rsx! {
         Menu {
             MenuOption { label: t("share_playlist"), shape: O_SHARE, onclick: move |_| show(Overlay::Share { id, name: share.name.clone() }) }
-            MenuOption { label: t("action_rename"), shape: O_EDIT, onclick: move |_| show(Overlay::RenamePlaylist(rename.clone())) }
+            MenuOption { label: t("playlist_details"), shape: O_EDIT, onclick: move |_| show(Overlay::EditPlaylist(edit.clone())) }
             MenuOption {
                 label: t(if pinned { "unpin_from_library" } else { "pin_to_library" }),
                 shape: O_PUSH_PIN,
@@ -313,6 +317,7 @@ fn PlaylistMenu(playlist: PlaylistSummary, folders: bool) -> Element {
                 },
             }
             if folders {
+                {nudges(ShelfId::Playlist(id))}
                 MenuOption { label: t("move_to_folder"), shape: O_DRIVE_FILE_MOVE, onclick: move |_| show(Overlay::MoveToFolder(moving.clone())) }
                 if p.folder_id.is_some() {
                     MenuOption { label: t("remove_from_folder"), shape: O_FOLDER_OFF,
@@ -324,6 +329,50 @@ fn PlaylistMenu(playlist: PlaylistSummary, folders: bool) -> Element {
                 }
             }
             MenuOption { label: t("delete_playlist"), shape: O_DELETE_OUTLINE, danger: true, onclick: move |_| show(Overlay::DeletePlaylist(delete.clone())) }
+        }
+    }
+}
+
+/// Moves a line of the library one place, for those who do not drag it.
+fn nudges(id: ShelfId) -> Element {
+    let go = move |up: bool| {
+        close();
+        change(app().library.nudge(id, up));
+    };
+    rsx! {
+        MenuOption { label: t("move_up"), shape: ARROW_UPWARD, onclick: move |_| go(true) }
+        MenuOption { label: t("move_down"), shape: F_ARROW_DOWNWARD, onclick: move |_| go(false) }
+    }
+}
+
+#[component]
+fn EditPlaylist(playlist: PlaylistSummary) -> Element {
+    let id = playlist.id;
+    let name = use_signal(|| playlist.name.clone());
+    let mut description = use_signal(|| playlist.description.clone().unwrap_or_default());
+    let empty = name.read().trim().is_empty();
+    let save = move |()| {
+        if !name.peek().trim().is_empty() {
+            close();
+            change(app().library.edit_playlist(id, &name.peek(), &description.peek()));
+        }
+    };
+    rsx! {
+        Dialog {
+            title: t("playlist_details"),
+            actions: rsx! {
+                {cancel_button()}
+                TextBtn { label: t("action_save"), disabled: empty, onclick: save }
+            },
+            div { class: "row g16", style: "align-items:flex-start",
+                Art { seed: playlist_seed(id), label: playlist.name.clone(), url: playlist.artwork.clone(), size: 120, radius: 8 }
+                div { class: "col g12 grow",
+                    TextField { value: name, placeholder: t("playlist_name"), max: 80, focus: true, onenter: save }
+                    textarea { class: "field area", value: "{description}", placeholder: t("playlist_description"), "aria-label": t("playlist_description"),
+                        maxlength: "300", rows: "3", spellcheck: "false", oninput: move |e| description.set(e.value()),
+                    }
+                }
+            }
         }
     }
 }
@@ -340,6 +389,7 @@ fn FolderMenu(folder: Folder) -> Element {
                     change(app().library.pin_folder(id, !pinned));
                 },
             }
+            {nudges(ShelfId::Folder(id))}
             MenuOption { label: t("action_rename"), shape: O_EDIT, onclick: move |_| show(Overlay::RenameFolder { id, name: rename.clone() }) }
             MenuOption { label: t("delete_folder"), shape: O_DELETE_OUTLINE, danger: true, onclick: move |_| show(Overlay::DeleteFolder { id, name: delete.clone() }) }
         }

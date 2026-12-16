@@ -33,6 +33,7 @@ use crate::core::strings::{self, t, tf};
 use crate::core::{info::NAME, rt};
 use crate::data::updater::UpdateState;
 use crate::data::{explore, share, youtube};
+use crate::model::ShelfId;
 use crate::player::controller::Event as PlayerEvent;
 use crate::player::media::Media;
 use crate::player::outputs;
@@ -330,6 +331,8 @@ enum Gesture {
     Previous,
     Focus,
     Move { list: String, from: usize, to: usize },
+    /// A playlist or folder dropped before or after another one of the library.
+    Arrange { item: String, target: String, after: bool },
     /// A playlist dropped on a folder, or out of it.
     File { playlist: i64, folder: Option<i64> },
     /// The width given to the library or the side panel; None goes back to the default.
@@ -355,6 +358,11 @@ fn on_gesture(gesture: Gesture, mut offer: Signal<Option<importer::Offer>>) {
                 offer.set(Some(found));
             }
         }
+        Gesture::Arrange { item, target, after } => {
+            if let (Some(item), Some(target)) = (ShelfId::parse(&item), ShelfId::parse(&target)) {
+                change(app().library.arrange(item, target, after));
+            }
+        }
         Gesture::File { playlist, folder } => change(app().library.move_to_folder(playlist, folder)),
         Gesture::Resize { side, width } => app().prefs.edit(|p| {
             if side == "library" {
@@ -370,7 +378,7 @@ fn on_gesture(gesture: Gesture, mut offer: Signal<Option<importer::Offer>>) {
                 let first = PLAYBACK.peek().index + 1;
                 app().player.move_in_queue(first + from, first + to);
             } else if let Some(id) = list.strip_prefix("playlist:").and_then(|id| id.parse().ok()) {
-                playlist::move_dragged(id, from, to);
+                change(app().library.move_in_playlist(id, from, to));
             }
         }
     }
@@ -451,7 +459,10 @@ fn Shell() -> Element {
                         }
                     }
                 }
-                if let Some(panel) = panel {
+                if let Some(id) = ADDING() {
+                    playlist::AddPanel { key: "{id}", id }
+                    div { class: "grip", "data-grip": "panel", title: t("resize_hint") }
+                } else if let Some(panel) = panel {
                     player::SidePanel { panel }
                     div { class: "grip", "data-grip": "panel", title: t("resize_hint") }
                 }
@@ -480,6 +491,8 @@ fn Page(route: Route) -> Element {
         Route::Album { id, title } => rsx! { library::Album { id, title } },
         Route::RemoteArtist { id, name } => rsx! { catalog::RemoteArtist { id, name } },
         Route::RemoteAlbum { id, title } => rsx! { catalog::RemoteAlbum { id, title } },
+        Route::FindAlbum { title, artist, album } => rsx! { catalog::FindAlbum { title, artist, album } },
+        Route::FindArtist { name, title } => rsx! { catalog::FindArtist { name, title } },
         Route::Podcast { id, title } => rsx! { catalog::Podcast { id, title } },
     }
 }

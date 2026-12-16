@@ -4,7 +4,7 @@ use regex::Regex;
 use std::sync::LazyLock;
 use unicode_normalization::{char::is_combining_mark, UnicodeNormalization};
 
-use super::strings::{plural, tf};
+use super::strings::{plural, t, tf};
 
 fn re(pattern: &str) -> Regex {
     Regex::new(pattern).expect("valid pattern")
@@ -61,6 +61,40 @@ pub fn total_duration(millis: i64) -> String {
         tf("duration_hours_minutes", &[&(minutes / 60), &(minutes % 60)])
     } else {
         tf("duration_minutes", &[&minutes])
+    }
+}
+
+/// The names in "A, B", one by one; "Tyler, The Creator" is one name.
+pub fn artists(line: &str) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for part in line.split(',').map(str::trim).filter(|p| !p.is_empty()) {
+        match names.last_mut() {
+            Some(last) if part.to_lowercase().starts_with("the ") => last.push_str(&format!(", {part}")),
+            _ => names.push(part.to_string()),
+        }
+    }
+    names
+}
+
+/// "jan.", in the language shown.
+fn month(number: u32) -> String {
+    t("months_short").split(',').nth(number.saturating_sub(1) as usize).unwrap_or_default().to_string()
+}
+
+/// The day of a moment, here: "8 de nov. de 2026".
+pub fn day(millis: i64) -> String {
+    use chrono::{Datelike, Local, TimeZone};
+    let Some(at) = Local.timestamp_millis_opt(millis).single() else { return String::new() };
+    tf("date_day", &[&at.day(), &month(at.month()), &at.year()])
+}
+
+/// A release date, to the month: "2000-01-31" is "jan. de 2000", and "2000" stays.
+pub fn released(date: &str) -> String {
+    let mut parts = date.split('-');
+    let year = parts.next().unwrap_or_default();
+    match parts.next().and_then(|m| m.parse().ok()) {
+        Some(number) => tf("date_month", &[&month(number), &year]),
+        None => year.to_string(),
     }
 }
 
@@ -145,6 +179,19 @@ mod tests {
     fn writes_durations() {
         assert_eq!(duration(185_000), "3:05");
         assert_eq!(duration(3_729_000), "1:02:09");
+    }
+
+    #[test]
+    fn splits_artists() {
+        assert_eq!(artists("BK,\u{a0}FYE, JXNV$"), ["BK", "FYE", "JXNV$"]);
+        assert_eq!(artists("Tyler, The Creator, Kali Uchis"), ["Tyler, The Creator", "Kali Uchis"]);
+    }
+
+    #[test]
+    fn writes_release_dates() {
+        assert_eq!(released("2000"), "2000");
+        assert!(released("2000-01-31").contains("2000"));
+        assert_eq!(t("months_short").split(',').count(), 12);
     }
 
     #[test]

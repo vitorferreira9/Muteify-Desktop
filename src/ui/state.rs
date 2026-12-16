@@ -12,7 +12,7 @@ use crate::core::{rt, user_message};
 use crate::data::lyrics::Lyrics;
 use crate::data::sync::SyncStatus;
 use crate::data::updater::UpdateState;
-use crate::model::{Folder, PlaylistSummary};
+use crate::model::{Folder, PlaylistSummary, RemoteSong, Track};
 use crate::player::controller::Progress;
 use crate::player::outputs::AudioOutput;
 use crate::player::queue::{PlaybackState, QueueItem, Shuffle};
@@ -34,6 +34,8 @@ pub static DOWNLOADING: GlobalSignal<u64> = Signal::global(|| 0);
 pub static NAV: GlobalSignal<Nav> = Signal::global(Nav::default);
 /// What the side panel shows; None while it is closed.
 pub static PANEL: GlobalSignal<Option<Panel>> = Signal::global(|| app().prefs.get().panel.then_some(Panel::Playing));
+/// The playlist whose "add songs" panel is open, in place of the side panel.
+pub static ADDING: GlobalSignal<Option<i64>> = Signal::global(|| None);
 /// What is typed in the search field of the top bar.
 pub static QUERY: GlobalSignal<String> = Signal::global(String::new);
 /// The lyrics of the song playing now; `None` when none were found.
@@ -54,7 +56,8 @@ pub enum Panel {
 
 /// Opens the side panel on `panel`, or closes it when that is what it shows.
 pub fn toggle_panel(panel: Panel) {
-    let next = if *PANEL.peek() == Some(panel) { None } else { Some(panel) };
+    let covered = ADDING.write().take().is_some();
+    let next = if *PANEL.peek() == Some(panel) && !covered { None } else { Some(panel) };
     *PANEL.write() = next;
     app().prefs.edit(|p| p.panel = next.is_some());
 }
@@ -183,6 +186,10 @@ pub enum Route {
     Album { id: i64, title: String },
     RemoteArtist { id: String, name: String },
     RemoteAlbum { id: String, title: String },
+    /// The album of a song and the page of an artist, while their place in the catalog is
+    /// looked up; the page found takes their place in the history.
+    FindAlbum { title: String, artist: String, album: Option<String> },
+    FindArtist { name: String, title: String },
     Podcast { id: String, title: String },
 }
 
@@ -256,6 +263,10 @@ impl Nav {
         }
         self.at = before.saturating_sub(1).min(self.history.len() - 1);
     }
+    /// Puts the page `route` was looking for in its place.
+    pub fn found(&mut self, route: &Route, page: Route) {
+        self.history.iter_mut().filter(|(_, r)| r == route).for_each(|(_, r)| *r = page.clone());
+    }
     /// A saved import opens its playlist in Import's place.
     pub fn imported(&mut self, playlist: i64) {
         self.forget(&Route::Root(Tab::Import));
@@ -284,11 +295,67 @@ pub fn go_forward() {
 
 // Menus and dialogs
 
+/// Who a song is by and where it came out, to open the pages of both.
+#[derive(Clone, PartialEq, Default)]
+pub struct Credits {
+    pub title: String,
+    pub artist: String,
+    pub album: Option<String>,
+    /// Pages known already; the others are looked up when opened.
+    pub album_id: Option<String>,
+    pub artist_ids: Vec<(String, String)>,
+    /// 0 when the song is not in the library.
+    pub track_id: i64,
+}
+
+impl From<&Track> for Credits {
+    fn from(t: &Track) -> Self {
+        Self { title: t.title.clone(), artist: t.artist.clone(), album: t.album.clone(), track_id: t.id, ..Default::default() }
+    }
+}
+
+impl From<&QueueItem> for Credits {
+    fn from(i: &QueueItem) -> Self {
+        Self { title: i.title.clone(), artist: i.artist.clone(), track_id: i.track_id, ..Default::default() }
+    }
+}
+
+impl From<&RemoteSong> for Credits {
+    fn from(s: &RemoteSong) -> Self {
+        Self {
+            title: s.title.clone(),
+            artist: s.artist_line(),
+            album: s.album.clone(),
+            album_id: s.album_id.clone(),
+            artist_ids: s.artist_ids.clone(),
+            track_id: 0,
+        }
+    }
+}
+
+impl Credits {
+    pub fn open_album(&self) {
+        close();
+        let saved = || app().library.track(self.track_id).ok().flatten().and_then(|t| t.album);
+        let album = self.album.clone().or_else(saved);
+        open(match (self.album_id.clone(), album) {
+            (Some(id), Some(title)) => Route::RemoteAlbum { id, title },
+            (_, album) => Route::FindAlbum { title: self.title.clone(), artist: self.artist.clone(), album },
+        });
+    }
+    pub fn open_artist(&self, name: &str) {
+        close();
+        open(match self.artist_ids.iter().find(|(n, _)| n == name) {
+            Some((name, id)) => Route::RemoteArtist { id: id.clone(), name: name.clone() },
+            None => Route::FindArtist { name: name.to_string(), title: self.title.clone() },
+        });
+    }
+}
+
 /// A song as its options menu needs it.
 #[derive(Clone, PartialEq)]
 pub struct Song {
-    pub title: String,
-    pub artist: String,
+    pub credits: Credits,
     pub item: QueueItem,
     /// False when no video was found for it.
     pub playable: bool,
@@ -309,7 +376,10 @@ pub enum Overlay {
     Create,
     Folder(Folder),
     Share { id: i64, name: String },
-    RenamePlaylist(PlaylistSummary),
+    /// Name and description.
+    EditPlaylist(PlaylistSummary),
+    /// How the songs of a playlist are sorted and drawn.
+    Sort(i64),
     DeletePlaylist(PlaylistSummary),
     MoveToFolder(PlaylistSummary),
     /// With a playlist, which moves into the new folder.
@@ -378,6 +448,17 @@ mod tests {
         nav.forget(&Route::Playlist(1));
         assert_eq!(*nav.current(), Route::Liked);
         assert!(!nav.can_forward());
+    }
+
+    #[test]
+    fn a_page_found_takes_the_place_of_the_search() {
+        let find = Route::FindArtist { name: "BK".into(), title: "Real".into() };
+        let page = Route::RemoteArtist { id: "x".into(), name: "BK".into() };
+        let mut nav = visit(&[Route::Liked, find.clone()]);
+        nav.found(&find, page.clone());
+        assert_eq!(*nav.current(), page);
+        nav.back();
+        assert_eq!(*nav.current(), Route::Liked);
     }
 
     #[test]

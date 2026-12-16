@@ -1,7 +1,7 @@
 //! Single entry point to the library on this computer. All data lives in the local database.
 
 use rusqlite::{params, Connection, Result, Row};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::core::db::{first, rows, Db};
@@ -16,7 +16,7 @@ const DAY_MS: i64 = 86_400_000;
 const TRACK: &str = "SELECT t.id, t.title, t.artist_name, t.album_title, t.duration_ms, t.artwork_uri, \
     (f.track_id IS NOT NULL) FROM tracks t LEFT JOIN favorites f ON f.track_id = t.id";
 const SUMMARY: &str = "SELECT p.id, p.name, p.description, p.artwork_uri, p.source_provider, p.pinned_at, p.folder_id, \
-    COUNT(pt.track_id), COALESCE(SUM(t.duration_ms), 0) FROM playlists p \
+    COUNT(pt.track_id), COALESCE(SUM(t.duration_ms), 0), p.position FROM playlists p \
     LEFT JOIN playlist_tracks pt ON pt.playlist_id = p.id LEFT JOIN tracks t ON t.id = pt.track_id";
 
 fn track(r: &Row) -> Result<Track> {
@@ -51,7 +51,18 @@ fn summary(r: &Row) -> Result<PlaylistSummary> {
         pinned: pinned_at.is_some(),
         pinned_at,
         folder_id: r.get(6)?,
+        position: r.get(9)?,
     })
+}
+
+/// A row of `TRACK`'s columns, then whether the user added it, when, and the release date.
+fn entry(r: &Row) -> Result<PlaylistEntry> {
+    Ok(PlaylistEntry { track: track(r)?, user_added: r.get(7)?, place: 0, added_at: r.get(8)?, released: r.get(9)? })
+}
+
+fn numbered(mut entries: Vec<PlaylistEntry>) -> Vec<PlaylistEntry> {
+    entries.iter_mut().enumerate().for_each(|(i, e)| e.place = i);
+    entries
 }
 
 /// One row of a playlist as stored.
@@ -59,6 +70,7 @@ fn summary(r: &Row) -> Result<PlaylistSummary> {
 struct Entry {
     track_id: i64,
     user_added: bool,
+    added_at: i64,
 }
 
 /// Result of a resync that changed the playlist; counts tracks, not positions.
@@ -82,6 +94,14 @@ pub struct PlaylistForSharing {
     pub name: String,
     pub source_url: Option<String>,
     pub track_ids: Vec<i64>,
+}
+
+/// What is looked up about a song after it is saved.
+#[derive(Clone, PartialEq, Debug, Default)]
+pub struct SongDetails {
+    pub album: Option<String>,
+    /// "2000-01-31", or only the year.
+    pub released: Option<String>,
 }
 
 /// What a track's metadata gives the matcher.
@@ -118,9 +138,10 @@ impl Library {
     }
     pub fn playlist_entries(&self, id: i64) -> Result<Vec<PlaylistEntry>> {
         let sql = "SELECT t.id, t.title, t.artist_name, t.album_title, t.duration_ms, t.artwork_uri, \
-            (f.track_id IS NOT NULL), pt.user_added FROM playlist_tracks pt JOIN tracks t ON t.id = pt.track_id \
-            LEFT JOIN favorites f ON f.track_id = t.id WHERE pt.playlist_id = ? ORDER BY pt.position";
-        self.db.read(|c| rows(c, sql, [id], |r| Ok(PlaylistEntry { track: track(r)?, user_added: r.get(7)? })))
+            (f.track_id IS NOT NULL), pt.user_added, pt.added_at, d.release_date FROM playlist_tracks pt \
+            JOIN tracks t ON t.id = pt.track_id LEFT JOIN favorites f ON f.track_id = t.id \
+            LEFT JOIN track_details d ON d.track_id = t.id WHERE pt.playlist_id = ? ORDER BY pt.position";
+        Ok(numbered(self.db.read(|c| rows(c, sql, [id], entry))?))
     }
     fn tracks(&self, tail: &str, params: impl rusqlite::Params) -> Result<Vec<Track>> {
         self.db.read(|c| rows(c, &format!("{TRACK} {tail}"), params, track))
@@ -131,8 +152,11 @@ impl Library {
     pub fn recent_tracks(&self, limit: i64) -> Result<Vec<Track>> {
         self.tracks("ORDER BY t.added_at DESC, t.id DESC LIMIT ?", [limit])
     }
-    pub fn favorites(&self) -> Result<Vec<Track>> {
-        self.tracks("WHERE f.track_id IS NOT NULL ORDER BY f.added_at DESC", [])
+    /// The liked songs, latest first.
+    pub fn favorites(&self) -> Result<Vec<PlaylistEntry>> {
+        let sql = "SELECT t.id, t.title, t.artist_name, t.album_title, t.duration_ms, t.artwork_uri, 1, 0, f.added_at, d.release_date \
+            FROM favorites f JOIN tracks t ON t.id = f.track_id LEFT JOIN track_details d ON d.track_id = t.id ORDER BY f.added_at DESC";
+        Ok(numbered(self.db.read(|c| rows(c, sql, [], entry))?))
     }
     pub fn album_tracks(&self, id: i64) -> Result<Vec<Track>> {
         self.tracks("WHERE t.album_id = ? ORDER BY t.id", [id])
@@ -217,10 +241,12 @@ impl Library {
         self.db.write(|c| c.execute(sql, params).map(|_| ()))
     }
     pub fn folders(&self) -> Result<Vec<Folder>> {
-        let sql = "SELECT f.id, f.name, f.pinned_at, (SELECT COUNT(*) FROM playlists p WHERE p.folder_id = f.id) \
+        let sql = "SELECT f.id, f.name, f.pinned_at, (SELECT COUNT(*) FROM playlists p WHERE p.folder_id = f.id), f.position \
             FROM playlist_folders f ORDER BY f.created_at DESC";
         self.db.read(|c| {
-            rows(c, sql, [], |r| Ok(Folder { id: r.get(0)?, name: r.get(1)?, pinned_at: r.get(2)?, playlist_count: r.get(3)? }))
+            rows(c, sql, [], |r| {
+                Ok(Folder { id: r.get(0)?, name: r.get(1)?, pinned_at: r.get(2)?, playlist_count: r.get(3)?, position: r.get(4)? })
+            })
         })
     }
     pub fn create_folder(&self, name: &str) -> Result<()> {
@@ -245,10 +271,50 @@ impl Library {
     }
     /// Puts the playlist in a folder, or back at the top level when None.
     pub fn move_to_folder(&self, id: i64, folder: Option<i64>) -> Result<()> {
-        self.run("UPDATE playlists SET folder_id = ? WHERE id = ?", params![folder, id])
+        self.run("UPDATE playlists SET folder_id = ?, position = NULL WHERE id = ?", params![folder, id])
     }
-    pub fn rename_playlist(&self, id: i64, name: &str) -> Result<()> {
-        self.run("UPDATE playlists SET name = ?, updated_at = ? WHERE id = ?", params![name.trim(), now_ms(), id])
+    /// Puts a playlist or folder right before or after `target`, in the list `target` is in.
+    pub fn arrange(&self, moved: ShelfId, target: ShelfId, after: bool) -> Result<()> {
+        let mut order = self.shelf_around(target)?;
+        let Some(from) = order.iter().position(|s| s.id() == moved).filter(|_| moved != target) else { return Ok(()) };
+        order.remove(from);
+        let Some(at) = order.iter().position(|s| s.id() == target) else { return Ok(()) };
+        self.db.write(|c| {
+            let mut ids: Vec<ShelfId> = order.iter().map(Shelved::id).collect();
+            ids.insert(at + usize::from(after), moved);
+            for (i, id) in ids.into_iter().enumerate() {
+                match id {
+                    ShelfId::Folder(id) => c.execute("UPDATE playlist_folders SET position = ? WHERE id = ?", params![i as i64, id])?,
+                    ShelfId::Playlist(id) => c.execute("UPDATE playlists SET position = ? WHERE id = ?", params![i as i64, id])?,
+                };
+            }
+            Ok(())
+        })
+    }
+    /// Swaps a playlist or folder with the one above or below it. Pinned ones stay on top.
+    pub fn nudge(&self, id: ShelfId, up: bool) -> Result<()> {
+        let order = self.shelf_around(id)?;
+        let Some(at) = order.iter().position(|s| s.id() == id) else { return Ok(()) };
+        let next = if up { at.checked_sub(1) } else { Some(at + 1) };
+        match next.and_then(|i| order.get(i)).filter(|s| s.pinned() == order[at].pinned()) {
+            Some(next) => self.arrange(id, next.id(), !up),
+            None => Ok(()),
+        }
+    }
+    /// The list `id` is in: its folder's, or the top level.
+    fn shelf_around(&self, id: ShelfId) -> Result<Vec<Shelved>> {
+        let (playlists, folders) = (self.playlists()?, self.folders()?);
+        let folder = match id {
+            ShelfId::Playlist(id) => playlists.iter().find(|p| p.id == id).and_then(|p| folder_of(p, &folders)),
+            ShelfId::Folder(_) => None,
+        };
+        Ok(shelf(&playlists, &folders, folder))
+    }
+    /// An empty description is none.
+    pub fn edit_playlist(&self, id: i64, name: &str, description: &str) -> Result<()> {
+        let description = Some(description.trim()).filter(|d| !d.is_empty());
+        let sql = "UPDATE playlists SET name = ?, description = ?, updated_at = ? WHERE id = ?";
+        self.run(sql, params![name.trim(), description, now_ms(), id])
     }
     pub fn delete_playlist(&self, id: i64) -> Result<()> {
         self.run("DELETE FROM playlists WHERE id = ?", [id])
@@ -287,14 +353,21 @@ impl Library {
             }
         })
     }
-    /// Moves the entry at `from` to `to` (both in playlist order).
+    /// Moves the entry at `from` to `to` (both in playlist order). Once a song of the source
+    /// is moved, the order is the user's: a resync only adds and removes songs.
     pub fn move_in_playlist(&self, playlist: i64, from: usize, to: usize) -> Result<()> {
+        let mut own_order = false;
         self.rewrite(playlist, |entries| {
-            if from < entries.len() && to < entries.len() {
+            if from < entries.len() && to < entries.len() && from != to {
                 let entry = entries.remove(from);
+                own_order = !entry.user_added;
                 entries.insert(to, entry);
             }
-        })
+        })?;
+        if own_order {
+            self.run("UPDATE playlists SET custom_order = 1 WHERE id = ?", [playlist])?;
+        }
+        Ok(())
     }
     fn rewrite(&self, playlist: i64, change: impl FnOnce(&mut Vec<Entry>)) -> Result<()> {
         self.db.write(|c| {
@@ -330,7 +403,7 @@ impl Library {
                 insert_playlist(c, name, description, playlist.artwork.as_deref(), playlist.provider.id(), &playlist.source_url)?
             };
             let ids = playlist.tracks.iter().map(|item| find_or_insert(c, item, now, false)).collect::<Result<Vec<_>>>()?;
-            insert_entries(c, id, &ids.into_iter().map(|track_id| Entry { track_id, user_added: false }).collect::<Vec<_>>())?;
+            insert_entries(c, id, &ids.into_iter().map(|track_id| Entry { track_id, user_added: false, added_at: now }).collect::<Vec<_>>())?;
             refresh_own_cover(c, id)?;
             Ok(id)
         })
@@ -342,7 +415,7 @@ impl Library {
             })?;
             let Some((name, url, provider)) = found else { return Ok(None) };
             let entries = read_entries(c, id)?;
-            let untouched = provider != LOCAL_SOURCE && !url.is_empty() && entries.iter().all(|e| !e.user_added);
+            let untouched = provider != LOCAL_SOURCE && !url.is_empty() && entries.iter().all(|e| !e.user_added) && !has_custom_order(c, id)?;
             Ok(Some(PlaylistForSharing {
                 name,
                 source_url: untouched.then_some(url),
@@ -359,18 +432,23 @@ impl Library {
     /// lists the same songs in the same order. Songs the user added are left out.
     pub fn preview_resync(&self, id: i64, items: &[ImportedTrack]) -> Result<Option<SyncChange>> {
         self.db.read(|c| {
-            let before = source_ids(&read_entries(c, id)?);
+            let mut before = source_ids(&read_entries(c, id)?);
             // A song not in the library yet gets a stand-in id below zero, one per position.
-            let after = items
+            let mut after = items
                 .iter()
                 .enumerate()
                 .map(|(i, item)| Ok(find_track(c, item, false)?.unwrap_or(-(i as i64) - 1)))
                 .collect::<Result<Vec<_>>>()?;
+            if has_custom_order(c, id)? {
+                before.sort_unstable();
+                after.sort_unstable();
+            }
             Ok((before != after).then(|| SyncChange::between(&before, &after)))
         })
     }
     /// Makes a playlist match what its source lists now. Songs the user added keep their
-    /// places, and the source's move down around them. None when nothing changed.
+    /// places, and the source's move down around them; in a playlist the user arranged, every
+    /// song does. None when nothing changed.
     pub fn resync(&self, id: i64, items: &[ImportedTrack], artwork: Option<&str>) -> Result<Option<SyncChange>> {
         self.db.write(|c| {
             let now = now_ms();
@@ -380,12 +458,39 @@ impl Library {
             }
             let current = read_entries(c, id)?;
             let source = items.iter().map(|item| find_or_insert(c, item, now, false)).collect::<Result<Vec<_>>>()?;
-            let merged = merge_user_entries(&current, &source);
+            let merged = if has_custom_order(c, id)? {
+                update_arranged(&current, &source, now)
+            } else {
+                merge_user_entries(&current, &source, now)
+            };
             if merged == current {
                 return Ok(None);
             }
             store_entries(c, id, &merged)?;
             Ok(Some(SyncChange::between(&source_ids(&current), &source)))
+        })
+    }
+
+    // ---- Details: album and release date, where the source of a song left them out ----
+
+    /// Those of `ids` whose release date was never looked up, or not found a while ago.
+    pub fn without_details(&self, ids: &[i64]) -> Result<Vec<TrackSource>> {
+        let sql = format!(
+            "SELECT {TRACK_SOURCE} FROM tracks t LEFT JOIN track_details d ON d.track_id = t.id \
+             WHERE t.id = ? AND (d.track_id IS NULL OR (d.release_date IS NULL AND d.checked_at < ?))"
+        );
+        let old = now_ms() - 30 * DAY_MS;
+        self.db.read(|c| ids.iter().filter_map(|id| first(c, &sql, [*id, old], track_source).transpose()).collect())
+    }
+    /// Keeps what was found, also when that is nothing. An album already known stays.
+    pub fn store_details(&self, found: &[(i64, SongDetails)]) -> Result<()> {
+        self.db.write(|c| {
+            for (id, details) in found {
+                c.execute("UPDATE tracks SET album_title = ? WHERE id = ? AND album_title IS NULL", params![details.album, id])?;
+                let sql = "INSERT OR REPLACE INTO track_details (track_id, release_date, checked_at) VALUES (?, ?, ?)";
+                c.execute(sql, params![id, details.released, now_ms()])?;
+            }
+            Ok(())
         })
     }
 
@@ -490,16 +595,20 @@ fn insert_playlist(c: &Connection, name: &str, description: Option<&str>, artwor
 }
 
 fn read_entries(c: &Connection, playlist: i64) -> Result<Vec<Entry>> {
-    rows(c, "SELECT track_id, user_added FROM playlist_tracks WHERE playlist_id = ? ORDER BY position", [playlist], |r| {
-        Ok(Entry { track_id: r.get(0)?, user_added: r.get(1)? })
+    rows(c, "SELECT track_id, user_added, added_at FROM playlist_tracks WHERE playlist_id = ? ORDER BY position", [playlist], |r| {
+        Ok(Entry { track_id: r.get(0)?, user_added: r.get(1)?, added_at: r.get(2)? })
     })
+}
+
+fn has_custom_order(c: &Connection, playlist: i64) -> Result<bool> {
+    Ok(first(c, "SELECT custom_order FROM playlists WHERE id = ?", [playlist], |r| r.get(0))?.unwrap_or(false))
 }
 
 fn insert_entries(c: &Connection, playlist: i64, entries: &[Entry]) -> Result<()> {
     let mut insert =
-        c.prepare_cached("INSERT INTO playlist_tracks (playlist_id, position, track_id, user_added) VALUES (?, ?, ?, ?)")?;
+        c.prepare_cached("INSERT INTO playlist_tracks (playlist_id, position, track_id, user_added, added_at) VALUES (?, ?, ?, ?, ?)")?;
     for (i, e) in entries.iter().enumerate() {
-        insert.execute(params![playlist, i as i64, e.track_id, e.user_added])?;
+        insert.execute(params![playlist, i as i64, e.track_id, e.user_added, e.added_at])?;
     }
     Ok(())
 }
@@ -516,9 +625,9 @@ fn touch(c: &Connection, playlist: i64) -> Result<()> {
 
 fn append(c: &Connection, playlist: i64, track_id: i64) -> Result<()> {
     c.execute(
-        "INSERT INTO playlist_tracks (playlist_id, position, track_id, user_added) \
-         VALUES (?1, (SELECT COALESCE(MAX(position) + 1, 0) FROM playlist_tracks WHERE playlist_id = ?1), ?2, 1)",
-        params![playlist, track_id],
+        "INSERT INTO playlist_tracks (playlist_id, position, track_id, user_added, added_at) \
+         VALUES (?1, (SELECT COALESCE(MAX(position) + 1, 0) FROM playlist_tracks WHERE playlist_id = ?1), ?2, 1, ?3)",
+        params![playlist, track_id, now_ms()],
     )?;
     touch(c, playlist)?;
     refresh_own_cover(c, playlist)
@@ -607,8 +716,9 @@ fn source_ids(entries: &[Entry]) -> Vec<i64> {
 
 /// The source's songs (in its order) around the songs the user added: each of the user's
 /// keeps its index, and the source's fill the other places in order. User songs past the new
-/// end go last, in their order.
-fn merge_user_entries(current: &[Entry], source: &[i64]) -> Vec<Entry> {
+/// end go last, in their order. Songs already there keep their date; new ones get `now`.
+fn merge_user_entries(current: &[Entry], source: &[i64], now: i64) -> Vec<Entry> {
+    let dates: HashMap<i64, i64> = current.iter().filter(|e| !e.user_added).map(|e| (e.track_id, e.added_at)).collect();
     let mut user = current.iter().enumerate().filter(|(_, e)| e.user_added).peekable();
     let mut source = source.iter().peekable();
     let mut result = Vec::new();
@@ -618,9 +728,29 @@ fn merge_user_entries(current: &[Entry], source: &[i64]) -> Vec<Entry> {
             (Some((index, _)), rest) if rest.is_none() || *index <= result.len() => {
                 result.push(user.next().expect("peeked").1.clone());
             }
-            _ => result.push(Entry { track_id: *source.next().expect("peeked"), user_added: false }),
+            _ => {
+                let track_id = *source.next().expect("peeked");
+                result.push(Entry { track_id, user_added: false, added_at: dates.get(&track_id).copied().unwrap_or(now) });
+            }
         }
     }
+}
+
+/// `current`, in the order the user gave it, without the songs the source dropped and with its
+/// new ones at the end.
+fn update_arranged(current: &[Entry], source: &[i64], now: i64) -> Vec<Entry> {
+    let mut left: HashMap<i64, usize> = HashMap::new();
+    source.iter().for_each(|id| *left.entry(*id).or_default() += 1);
+    let mut take = |id: i64| match left.get_mut(&id) {
+        Some(count) if *count > 0 => {
+            *count -= 1;
+            true
+        }
+        _ => false,
+    };
+    let mut result: Vec<Entry> = current.iter().filter(|e| e.user_added || take(e.track_id)).cloned().collect();
+    result.extend(source.iter().filter(|id| take(**id)).map(|id| Entry { track_id: *id, user_added: false, added_at: now }));
+    result
 }
 
 /// "BK, FYE & Nansy" is stored as one artist; the first name is the one to show and search.
@@ -693,6 +823,63 @@ mod tests {
         assert_eq!(library.resync(id, &remote, None).unwrap(), Some(SyncChange { added: 1, removed: 0 }));
         assert_eq!(titles(&library, id), ["C", "Mine", "A", "B"]);
         assert_eq!(library.resync(id, &remote, None).unwrap(), None);
+    }
+
+    #[test]
+    fn resync_keeps_the_order_the_user_gave() {
+        let library = Library::new(Arc::new(Db::in_memory()));
+        let id = library.save_imported("One", &playlist(vec![song("A", "X"), song("B", "X"), song("C", "X")]), None).unwrap();
+        library.move_in_playlist(id, 2, 0).unwrap();
+        assert_eq!(titles(&library, id), ["C", "A", "B"]);
+        assert_eq!(library.preview_resync(id, &[song("A", "X"), song("B", "X"), song("C", "X")]).unwrap(), None);
+        let remote = vec![song("A", "X"), song("D", "X"), song("C", "X")];
+        assert_eq!(library.resync(id, &remote, None).unwrap(), Some(SyncChange { added: 1, removed: 1 }));
+        assert_eq!(titles(&library, id), ["C", "A", "D"]);
+        assert_eq!(library.resync(id, &remote, None).unwrap(), None);
+        assert_eq!(library.playlist_for_sharing(id).unwrap().unwrap().source_url, None);
+    }
+
+    #[test]
+    fn arranges_the_library() {
+        let library = Library::new(Arc::new(Db::in_memory()));
+        let ids: Vec<i64> = ["A", "B", "C"].iter().map(|n| library.create_playlist(n).unwrap()).collect();
+        library.create_folder("F").unwrap();
+        let names = |folder| -> Vec<String> {
+            let name = |s| match s { Shelved::Folder(f) => f.name, Shelved::Playlist(p) => p.name };
+            shelf(&library.playlists().unwrap(), &library.folders().unwrap(), folder).into_iter().map(name).collect()
+        };
+        let (a, b, c) = (ShelfId::Playlist(ids[0]), ShelfId::Playlist(ids[1]), ShelfId::Playlist(ids[2]));
+        let folder = library.folders().unwrap()[0].id;
+        library.arrange(b, a, false).unwrap();
+        library.arrange(c, a, true).unwrap();
+        library.arrange(ShelfId::Folder(folder), c, true).unwrap();
+        assert_eq!(names(None), ["B", "A", "C", "F"]);
+        library.nudge(a, true).unwrap();
+        assert_eq!(names(None), ["A", "B", "C", "F"]);
+        library.nudge(a, true).unwrap();
+        // The pinned stay on top, and a move past them does nothing.
+        library.pin_playlist(ids[2], true).unwrap();
+        library.nudge(a, true).unwrap();
+        assert_eq!(names(None), ["C", "A", "B", "F"]);
+        library.create_playlist("New").unwrap();
+        assert_eq!(names(None), ["C", "New", "A", "B", "F"]);
+        library.move_to_folder(ids[0], Some(folder)).unwrap();
+        assert_eq!((names(None), names(Some(folder))), (["C", "New", "B", "F"].map(String::from).to_vec(), vec!["A".to_string()]));
+        assert_eq!(ShelfId::parse(&a.to_string()), Some(a));
+    }
+
+    #[test]
+    fn details_fill_what_is_missing() {
+        let library = Library::new(Arc::new(Db::in_memory()));
+        let id = library.save_imported("One", &playlist(vec![song("A", "X"), song("B", "X")]), None).unwrap();
+        let ids: Vec<i64> = library.playlist_entries(id).unwrap().iter().map(|e| e.track.id).collect();
+        assert_eq!(library.without_details(&ids).unwrap().len(), 2);
+        let found = SongDetails { album: Some("Luz".into()), released: Some("1982-01-01".into()) };
+        library.store_details(&[(ids[0], found), (ids[1], SongDetails::default())]).unwrap();
+        assert!(library.without_details(&ids).unwrap().is_empty());
+        let first = &library.playlist_entries(id).unwrap()[0];
+        assert_eq!((first.track.album.as_deref(), first.released.as_deref()), (Some("Luz"), Some("1982-01-01")));
+        assert!(first.added_at > 0);
     }
 
     #[test]

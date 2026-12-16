@@ -197,7 +197,7 @@ pub fn Import() -> Element {
     if let Some(playlist) = preview() {
         return rsx! {
             Preview { playlist: playlist.clone(), name, error: error(), saving: saving(), onsave: save, onreset: move |_| reset() }
-            {columns(false)}
+            {columns()}
             div { class: "list",
                 for (i, track) in playlist.tracks.into_iter().enumerate() {
                     Row {

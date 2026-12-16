@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 use url::Url;
 
-use super::library::Library;
+use super::library::{Library, SongDetails};
 use super::share::{self, Content};
 use super::youtube;
 use crate::core::{http, info, strings::tf, user_error, UserError};
@@ -347,6 +347,35 @@ async fn public_song_count(id: &str) -> Option<usize> {
     COUNT.captures(&page.body)?[1].parse().ok()
 }
 
+/// Album and release date of a track, from what its public page says about itself; None when
+/// the track is gone.
+pub async fn spotify_details(id: &str) -> anyhow::Result<Option<SongDetails>> {
+    let response = http::get(&format!("https://open.spotify.com/track/{id}"), &BROWSER).await?;
+    match response.code {
+        200 => Ok(parse_details(&response.body)),
+        404 => Ok(None),
+        code => Err(UserError(tf("error_spotify_http", &[&code])).into()),
+    }
+}
+
+/// Reads "Djavan · Luz · Música · 1982" and the release date; None when the page has neither.
+fn parse_details(html: &str) -> Option<SongDetails> {
+    static ABOUT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"<meta property="og:description" content="([^"]*)""#).unwrap());
+    static DATE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"<meta name="music:release_date" content="(\d{4}(?:-\d\d){0,2})"#).unwrap());
+    let about = ABOUT.captures(html).map(|c| unescape(&c[1]));
+    // The artists come first and may hold a dot of their own, so it is read from the end.
+    let parts: Vec<&str> = about.iter().flat_map(|a| a.split(" · ")).collect();
+    let album = parts.len().checked_sub(3).filter(|i| *i > 0).map(|i| parts[i].trim().to_string()).filter(|a| !a.is_empty());
+    let released = DATE.captures(html).map(|c| c[1].to_string());
+    (album.is_some() || released.is_some()).then_some(SongDetails { album, released })
+}
+
+/// The characters HTML escapes in an attribute.
+fn unescape(text: &str) -> String {
+    let pairs = [("&quot;", "\""), ("&#x27;", "'"), ("&#39;", "'"), ("&lt;", "<"), ("&gt;", ">"), ("&amp;", "&")];
+    pairs.iter().fold(text.to_string(), |text, (from, to)| text.replace(from, to))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -395,6 +424,22 @@ mod tests {
         let e = parse_embed(html).unwrap();
         assert_eq!((e.name.as_str(), e.image.as_deref(), e.skipped), ("Hits", Some("big"), 1));
         assert_eq!((e.tracks[0].artist.as_str(), e.tracks[0].external_id.as_deref()), ("X", Some("1")));
+    }
+
+    #[test]
+    fn reads_the_details_of_a_track() {
+        let html = r#"<meta property="og:description" content="Jorge Vercillo, Djavan · Leve &amp; Solto · Música · 2000"/>
+            <meta name="music:release_date" content="2000-01-31"/>"#;
+        let details = parse_details(html).unwrap();
+        assert_eq!((details.album.as_deref(), details.released.as_deref()), (Some("Leve & Solto"), Some("2000-01-31")));
+        assert_eq!(parse_details("<html></html>"), None);
+    }
+
+    #[tokio::test]
+    #[ignore]
+    async fn live_details() {
+        let details = spotify_details("4uLU6hMCjMI75M1A2tKUQC").await.unwrap().unwrap();
+        assert_eq!((details.album.as_deref(), details.released.as_deref()), (Some("Whenever You Need Somebody"), Some("1987-11-12")));
     }
 
     #[tokio::test]

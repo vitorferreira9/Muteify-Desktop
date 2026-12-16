@@ -4,12 +4,12 @@
 use dioxus::prelude::*;
 
 use super::icons::*;
-use super::state::{show, Overlay, Song};
+use super::state::{show, Credits, Overlay, Song};
 use crate::app::app;
 use crate::core::rt;
 use crate::core::strings::{t, tf};
-use crate::core::text::{duration, initials, java_hash, meta_line, mosaic_urls};
-use crate::model::{Provider, RemoteSong, Track};
+use crate::core::text::{self, duration, initials, java_hash, meta_line, mosaic_urls};
+use crate::model::{Provider, RemoteSong, ShelfId, Track};
 use crate::player::queue::{QueueItem, Shuffle};
 
 pub fn icon(shape: &'static str, size: u32) -> Element {
@@ -442,7 +442,54 @@ pub fn CoverCard(
     }
 }
 
+// Links to albums and artists
+
+/// The name of a song, which opens its album. In a row, dragging and double clicks elsewhere
+/// keep working, so it is not a button.
+#[component]
+pub fn AlbumLink(credits: Credits) -> Element {
+    let title = credits.title.clone();
+    rsx! {
+        span { class: "link", role: "link", title: t("go_to_album"),
+            onclick: move |e| {
+                e.stop_propagation();
+                credits.open_album();
+            },
+            ondoubleclick: move |e| e.stop_propagation(),
+            "{title}"
+        }
+    }
+}
+
+/// The artists of a song, each opening their page.
+#[component]
+pub fn ArtistLinks(credits: Credits) -> Element {
+    rsx! {
+        for (i, name) in text::artists(&credits.artist).into_iter().enumerate() {
+            if i > 0 { ", " }
+            span { class: "link", role: "link", title: tf("go_to_artist", &[&name]),
+                onclick: {
+                    let (credits, name) = (credits.clone(), name.clone());
+                    move |e: MouseEvent| {
+                        e.stop_propagation();
+                        credits.open_artist(&name);
+                    }
+                },
+                ondoubleclick: move |e| e.stop_propagation(),
+                "{name}"
+            }
+        }
+    }
+}
+
 // Rows
+
+/// What the columns of a playlist say about a song.
+#[derive(Clone, PartialEq, Default)]
+pub struct Columns {
+    pub added_at: i64,
+    pub released: Option<String>,
+}
 
 /// A line of any list: position or playing mark, cover, title and subtitle, and what follows.
 #[component]
@@ -459,6 +506,8 @@ pub fn Row(
     #[props(default)] onclick: Option<EventHandler<()>>,
     #[props(default)] onmenu: Option<EventHandler<()>>,
     #[props(default)] drag: bool,
+    /// What the user can move up and down in the library.
+    #[props(default)] shelf: Option<ShelfId>,
     /// A playlist that can be dragged to a folder, and a folder that takes it.
     #[props(default)] playlist: Option<i64>,
     #[props(default)] folder: Option<i64>,
@@ -468,8 +517,16 @@ pub fn Row(
     #[props(default)] song: bool,
     /// What it opens is the page on screen.
     #[props(default)] open: bool,
-    /// The album's own column, in lists that have one.
-    #[props(default)] album: Option<String>,
+    /// Makes links of the song's name and artists, drawn in place of the title and subtitle.
+    #[props(default)] credits: Option<Credits>,
+    /// False where the name would open the page it is on.
+    #[props(default = true)] title_link: bool,
+    /// What follows the artists.
+    #[props(default)] note: Option<String>,
+    /// Album and dates in columns of their own, in lists that have them.
+    #[props(default)] columns: Option<Columns>,
+    /// One line, without a cover.
+    #[props(default)] compact: bool,
     children: Element,
 ) -> Element {
     let run = move || {
@@ -484,9 +541,11 @@ pub fn Row(
             }
         }
     };
+    let album = credits.clone().filter(|c| c.album.is_some());
     rsx! {
         div {
             class: match (onclick.is_some(), song) {
+                (true, true) if compact => "track item song compact",
                 (true, true) => "track item song",
                 (true, false) if open => "track item tap open",
                 (true, false) => "track item tap",
@@ -497,6 +556,8 @@ pub fn Row(
             "aria-label": if onclick.is_some() { "{title}, {subtitle}" },
             title: if !song { "{title}" },
             "data-drag": if drag { "1" },
+            "data-shelf": shelf.map(|id| id.to_string()),
+            "data-group": if shelf.is_some() { if pinned { "pinned" } else { "loose" } },
             "data-playlist": playlist,
             "data-folder": folder,
             style: if faded { "opacity:.55" } else { "opacity:1" },
@@ -510,20 +571,45 @@ pub fn Row(
             if let Some(index) = index {
                 span { class: "lead idx", span { class: "body-m", if playing { {playing_mark()} } else { "{index}" } } {play.clone()} }
             }
-            if let Some(art) = art { {art} } else {
+            if let Some(art) = art { {art} } else if !compact {
                 span { class: if index.is_none() { "lead" },
                     Art { seed, label: title.clone(), url: artwork, size: 44, radius: 6 }
                     if index.is_none() { {play} }
                 }
             }
             div { class: "grow",
-                div { class: if playing { "title-s line1 lime" } else { "title-s line1" }, "{title}" }
-                div { class: "row body-s c2",
+                div { class: if playing { "title-s line1 lime" } else { "title-s line1" },
+                    if let Some(credits) = credits.clone().filter(|_| title_link) { AlbumLink { credits } } else { "{title}" }
+                }
+                div { class: "row body-s c2 by",
                     if pinned { span { class: "pin", title: t("pinned"), {icon(F_PUSH_PIN, 14)} } }
-                    span { class: "line1", "{subtitle}" }
+                    span { class: "line1",
+                        if let Some(credits) = credits {
+                            ArtistLinks { credits }
+                            if let Some(note) = note.filter(|n| !n.is_empty()) { " · {note}" }
+                        } else { "{subtitle}" }
+                    }
                 }
             }
-            if let Some(album) = album { div { class: "album body-m c2 line1", "{album}" } }
+            if let Some(columns) = columns {
+                div { class: "album body-m c2 line1",
+                    if let Some(credits) = album {
+                        span { class: "link", role: "link", title: credits.album.clone(),
+                            onclick: {
+                                let credits = credits.clone();
+                                move |e: MouseEvent| {
+                                    e.stop_propagation();
+                                    credits.open_album();
+                                }
+                            },
+                            ondoubleclick: move |e| e.stop_propagation(),
+                            {credits.album.clone()}
+                        }
+                    }
+                }
+                div { class: "added body-m c2 line1", {text::day(columns.added_at)} }
+                div { class: "released body-m c2 line1", {columns.released.as_deref().map(text::released)} }
+            }
             div { class: "tail",
                 if index.is_none() && playing { {playing_mark()} }
                 {children}
@@ -545,19 +631,19 @@ pub fn SavedRow(
     #[props(default)] missing: bool,
     #[props(default)] downloaded: bool,
     #[props(default)] drag: bool,
-    /// Shows the album in its own column, not beside the artist.
-    #[props(default)] album: bool,
+    /// Shows album and dates in columns, not the album beside the artist.
+    #[props(default)] columns: Option<Columns>,
+    #[props(default)] compact: bool,
     /// The playlist and position the song can be removed from.
     #[props(default)] remove: Option<(i64, usize)>,
     #[props(default)] onclick: Option<EventHandler<()>>,
 ) -> Element {
-    let about = if album { track.artist.clone() } else { meta(&[Some(track.artist.clone()), track.album.clone()]) };
-    let subtitle = if missing { meta(&[Some(track.artist.clone()), Some(t("track_not_playable"))]) } else { about };
+    let note = if missing { Some(t("track_not_playable")) } else { track.album.clone().filter(|_| columns.is_none()) };
+    let credits = Credits::from(&track);
     let song = {
-        let track = track.clone();
+        let (track, credits) = (track.clone(), credits.clone());
         move || Song {
-            title: track.title.clone(),
-            artist: track.artist.clone(),
+            credits: credits.clone(),
             item: QueueItem::from(&track),
             playable: !missing,
             versions: true,
@@ -568,7 +654,9 @@ pub fn SavedRow(
     rsx! {
         Row {
             title: track.title.clone(),
-            subtitle,
+            subtitle: meta(&[Some(track.artist.clone()), note.clone()]),
+            credits,
+            note,
             seed: track.album.clone().unwrap_or_else(|| track.artist.clone()),
             artwork: track.artwork.clone(),
             index,
@@ -578,7 +666,8 @@ pub fn SavedRow(
             drag,
             faded: missing,
             song: true,
-            album: album.then(|| track.album.clone().unwrap_or_default()),
+            columns,
+            compact,
             if downloaded {
                 span { class: "lime", role: "img", "aria-label": t("download_downloaded"), title: t("download_downloaded"), {icon(F_ARROW_CIRCLE_DOWN, 16)} }
             }
@@ -600,8 +689,7 @@ pub fn remote_seed(song: &RemoteSong) -> String {
 
 pub fn remote_song(song: &RemoteSong, exact: bool) -> Song {
     Song {
-        title: song.title.clone(),
-        artist: song.artist_line(),
+        credits: Credits::from(song),
         item: app().radio.queue_item(song, exact),
         playable: true,
         versions: !exact,
@@ -627,6 +715,8 @@ pub fn RemoteRow(
     rsx! {
         Row {
             title: song.title.clone(),
+            credits: subtitle.is_none().then(|| Credits::from(&song)),
+            title_link: cover,
             subtitle: subtitle.unwrap_or_else(|| song.artist_line()),
             seed: remote_seed(&song),
             artwork: song.thumbnail.clone(),
@@ -841,12 +931,11 @@ pub fn PlayFab(playing: bool, onclick: EventHandler<()>, #[props(default)] disab
 }
 
 /// The names of the columns of a list of songs, which stay in sight as it scrolls.
-pub fn columns(album: bool) -> Element {
+pub fn columns() -> Element {
     rsx! {
         div { class: "columns", "aria-hidden": "true",
             span { class: "idx", "#" }
             span { class: "grow", {t("column_title")} }
-            if album { span { class: "album", {t("label_album")} } }
             span { class: "clock", {icon(O_SCHEDULE, 16)} }
         }
     }

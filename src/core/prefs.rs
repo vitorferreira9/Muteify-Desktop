@@ -1,10 +1,16 @@
 //! Settings, kept as one JSON file. Every change is written at once and announced to the UI.
 
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use tokio::sync::watch;
 
+use crate::model::Sort;
+
 const MAX_RECENT_SEARCHES: usize = 8;
+
+/// The liked songs among the playlists in [`Preferences::sorts`].
+pub const LIKED: i64 = 0;
 
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(default)]
@@ -38,6 +44,10 @@ pub struct Preferences {
     /// window.
     pub library_width: Option<f64>,
     pub panel_width: Option<f64>,
+    /// How the songs of each playlist are sorted, by its id; [`LIKED`] is the liked songs.
+    pub sorts: HashMap<i64, Sort>,
+    /// Songs of playlists take one line each, without covers.
+    pub compact: bool,
     /// Where downloaded songs are kept; None is the app's own folder.
     pub download_dir: Option<PathBuf>,
 }
@@ -62,6 +72,8 @@ impl Default for Preferences {
             library_collapsed: false,
             library_width: None,
             panel_width: None,
+            sorts: HashMap::new(),
+            compact: false,
             download_dir: None,
         }
     }
