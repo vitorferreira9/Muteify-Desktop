@@ -161,9 +161,8 @@ For the details, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Known limitations
 
-- **Offline downloads do not work at the moment.** The app has the option to keep a playlist
-  offline, but YouTube currently refuses the audio on computers (HTTP 403 or a request to
-  sign in), and Muteify does not work around that check. Streaming is not affected.
+- **Offline downloads:** they depend on YouTube's undocumented clients. When YouTube changes
+  them, downloads can stop working until Muteify is updated. Streaming is not affected.
 - **Lyrics:** LRCLIB is community-run. Some songs have no lyrics or only unsynced text,
   and live versions may drift from the studio timing.
 - **Spotify:** without login, the public page lists at most 100 tracks; Muteify warns when

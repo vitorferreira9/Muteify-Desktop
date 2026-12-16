@@ -568,32 +568,64 @@ struct Stream {
     size: i64,
 }
 
-/// The audio stream of a video, None when YouTube does not let it play. Asks as YouTube's
-/// headset app, whose answers carry plain URLs; when YouTube changes, this is what to update.
+/// The audio stream of a video, None when YouTube does not let it play. Asks the way the
+/// Android app does, through NewPipeExtractor 0.27.1 (`YoutubeStreamHelper`): as YouTube's
+/// visionOS app, whose answers carry plain URLs, with a visitor id got right before. When
+/// YouTube changes, see what a newer NewPipeExtractor does and update this.
 /// The URLs expire after some hours, so they are asked for right before a download starts.
 async fn find_stream(video: &str, quality: Quality) -> anyhow::Result<Option<Stream>> {
-    const VERSION: &str = "1.65.10";
-    const AGENT: &str =
-        "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip";
-    let body = json!({
-        "videoId": video,
-        "contentCheckOk": true,
-        "racyCheckOk": true,
-        "context": { "client": {
-            "clientName": "ANDROID_VR", "clientVersion": VERSION, "deviceMake": "Oculus", "deviceModel": "Quest 3",
-            "androidSdkVersion": 32, "osName": "Android", "osVersion": "12L", "hl": "pt", "gl": "BR",
-        } },
+    const AGENT: &str = "com.google.visionos.youtube/1.04(RealityDevice17,1; U; CPU visionOS 26_6_0 like Mac OS X; BR)";
+    let headers = [("User-Agent", AGENT), ("X-Goog-Api-Format-Version", "2")];
+    let mut body = json!({
+        "context": {
+            "client": {
+                "clientName": "VISIONOS", "clientVersion": "1.04", "clientScreen": "WATCH", "platform": "MOBILE",
+                "deviceMake": "Apple", "deviceModel": "RealityDevice17,1", "osName": "visionOS", "osVersion": "26.6.0.23O770",
+                "hl": "pt-BR", "gl": "BR", "utcOffsetMinutes": 0,
+            },
+            "request": { "internalExperimentFlags": [], "useSsl": true },
+            "user": { "lockedSafetyMode": false },
+        },
     });
-    let headers = [("User-Agent", AGENT), ("X-YouTube-Client-Name", "28"), ("X-YouTube-Client-Version", VERSION)];
-    let response = http::post_json("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", &body, &headers).await?;
-    anyhow::ensure!(response.code == 200, "YouTube answered {}", response.code);
-    let answer: Value = serde_json::from_str(&response.body)?;
-    match answer["playabilityStatus"]["status"].as_str() {
-        Some("OK") => Ok(pick(&answer, quality)),
-        // "Sign in to confirm" is YouTube refusing this moment, not a missing video.
-        Some("LOGIN_REQUIRED") => anyhow::bail!("YouTube asks to sign in"),
-        _ => Ok(None),
+    let visitor = ask_youtube("https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false", &body, &headers).await?;
+    let visitor = visitor.pointer("/responseContext/visitorData").and_then(Value::as_str).filter(|v| !v.is_empty());
+    body["context"]["client"]["visitorData"] = json!(visitor.ok_or_else(|| anyhow::anyhow!("YouTube gave no visitor id"))?);
+
+    let playback = nonce(16);
+    body["videoId"] = json!(video);
+    body["cpn"] = json!(playback);
+    body["contentCheckOk"] = json!(true);
+    body["racyCheckOk"] = json!(true);
+    let url = format!("https://youtubei.googleapis.com/youtubei/v1/player?prettyPrint=false&t={}&id={video}", nonce(12));
+    let answer = ask_youtube(&url, &body, &headers).await?;
+    let playability = &answer["playabilityStatus"];
+    let reason = playability["reason"].as_str().unwrap_or_default();
+    match playability["status"].as_str() {
+        None | Some("OK") => {}
+        // "Confirm you're not a bot" is YouTube refusing this moment, not a missing video.
+        Some("LOGIN_REQUIRED") if reason.contains("a bot") || reason.contains("robô") => {
+            anyhow::bail!("YouTube asks to sign in")
+        }
+        Some(status) => {
+            log::warn!("video {video} unavailable: {status}: {reason}");
+            return Ok(None);
+        }
     }
+    let answered = answer.pointer("/videoDetails/videoId").and_then(Value::as_str);
+    anyhow::ensure!(answered == Some(video), "YouTube answered for another video");
+    Ok(pick(&answer, quality).map(|s| Stream { url: format!("{}&cpn={playback}", s.url), ..s }))
+}
+
+async fn ask_youtube(url: &str, body: &Value, headers: &[(&str, &str)]) -> anyhow::Result<Value> {
+    let response = http::post_json(url, body, headers).await?;
+    anyhow::ensure!(response.code == 200, "YouTube answered {}", response.code);
+    Ok(serde_json::from_str(&response.body)?)
+}
+
+/// Random characters, as YouTube's apps mark each playback with.
+fn nonce(length: usize) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    (0..length).map(|_| ALPHABET[rand::random::<u8>() as usize % ALPHABET.len()] as char).collect()
 }
 
 /// The stream closest to the bitrate asked for, in the video's original language. Opus is
