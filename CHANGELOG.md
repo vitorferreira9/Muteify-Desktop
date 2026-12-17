@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.0](https://github.com/vitorferreira9/Muteify-Desktop/compare/v0.6.0...v0.7.0) (2026-12-17)
+
+
+### Features
+
+* keep playing from the tray when the window is closed, and start with Windows ([591d4c1](https://github.com/vitorferreira9/Muteify-Desktop/commit/591d4c1921fd042645c1ebcb7521da381ae49843))
+* show the lyrics page over the blurred cover, as the side panel ([880093c](https://github.com/vitorferreira9/Muteify-Desktop/commit/880093ca2a35c5b6da6372efccf816176dab8814))
+
 ## [0.6.0](https://github.com/vitorferreira9/Muteify-Desktop/compare/v0.5.0...v0.6.0) (2026-12-16)
 
 
