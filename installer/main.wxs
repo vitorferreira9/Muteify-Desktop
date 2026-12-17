@@ -71,7 +71,12 @@
         <CustomAction Id="OpenApp" BinaryKey="WixCA" DllEntry="WixShellExec" Impersonate="yes" Return="ignore" />
         <!-- The updater installs silently and passes REOPEN=1 to have the app open again. -->
         <Property Id="REOPEN" Secure="yes" />
+        <!-- The app itself writes this entry, to start with Windows (src/startup.rs). An update keeps it. -->
+        <SetProperty Id="WixQuietExecCmdLine" Before="ForgetStartup" Sequence="execute"
+                     Value="&quot;[System64Folder]reg.exe&quot; delete HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v Muteify /f">REMOVE = "ALL" AND NOT UPGRADINGPRODUCTCODE</SetProperty>
+        <CustomAction Id="ForgetStartup" BinaryKey="WixCA" DllEntry="WixQuietExec" Impersonate="yes" Return="ignore" />
         <InstallExecuteSequence>
+            <Custom Action="ForgetStartup" Before="InstallFinalize">REMOVE = "ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
             <Custom Action="OpenApp" After="InstallFinalize">REOPEN = 1 AND NOT (REMOVE = "ALL")</Custom>
         </InstallExecuteSequence>
 

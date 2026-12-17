@@ -52,6 +52,8 @@ with a share code.
   drag songs to reorder them.
 - [Keyboard shortcuts](#keyboard-shortcuts), mouse back and forward buttons, and the media
   keys.
+- Closing the window keeps the music playing, from the tray next to the clock; quit from the
+  icon's menu. In Settings, Muteify can start with Windows, minimized if you like.
 - An overlay for games: a shortcut (`Alt+M`, or your own) opens the player, the queue, your
   playlists and the search over the game, without minimizing it. Turn it on in Settings.
 - Opening Muteify again, or a `muteify://` link, brings the running window to the front.
@@ -221,7 +223,7 @@ details.
 
 **Updates.** Installed copies check the latest release when their window gets the focus (at
 most every 30 minutes), download the new installer and verify its SHA-256. Muteify offers to
-install it and open again, or installs it by itself when you close the app. You can turn this
+install it and open again, or installs it by itself when you quit the app. You can turn this
 off in Settings.
 
 ## Contributing

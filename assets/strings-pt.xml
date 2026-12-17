@@ -315,6 +315,15 @@
     <string name="settings_name_hint">Como quer ser chamado</string>
     <string name="settings_set_name">Defina seu nome</string>
     <string name="settings_edit_name">Editar nome</string>
+    <string name="settings_startup">Inicialização</string>
+    <string name="settings_start_with_windows">Iniciar com o Windows</string>
+    <string name="settings_start_with_windows_subtitle">Abre o Muteify quando você entra no computador.</string>
+    <string name="settings_start_minimized">Iniciar minimizado</string>
+    <string name="settings_start_minimized_subtitle">Começa sem a janela, só na bandeja, ao lado do relógio.</string>
+    <string name="tray_open">Abrir o Muteify</string>
+    <string name="tray_quit">Sair</string>
+    <string name="tray_open_title">O Muteify continua aberto</string>
+    <string name="tray_open_message">Ele está na bandeja, ao lado do relógio. Para fechar de vez, clique com o botão direito no ícone e em Sair.</string>
     <string name="settings_playback">Reprodução</string>
     <string name="settings_audio_source">Fonte do áudio</string>
     <string name="settings_autoplay">Reprodução automática</string>

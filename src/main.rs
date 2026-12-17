@@ -9,6 +9,8 @@ mod model;
 mod overlay;
 mod player;
 mod server;
+mod startup;
+mod tray;
 mod ui;
 
 use dioxus::desktop::tao::event::{Event, WindowEvent};

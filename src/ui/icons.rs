@@ -65,6 +65,8 @@ pub const O_LOCK: &str = r##"<path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H
 pub const O_LYRICS: &str = r##"<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="15.5" cy="8.5" r="5.5"/><path d="m10.4 10.6-7 7.6a1.7 1.7 0 0 0 2.4 2.4l7.6-7M11.7 4.6l7.7 7.7"/></g>"##;
 pub const O_MUSIC_NOTE: &str = r##"<path d="m12 3 .01 10.55c-.59-.34-1.27-.55-2-.55a4.001 4.001 0 1 0 0 8c2.22 0 3.99-1.79 3.99-4V7h4V3h-6zm-1.99 16c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z"/>"##;
 pub const O_OPEN_IN_NEW: &str = r##"<path d="M19 19H5V5h7V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z"/>"##;
+pub const O_MINIMIZE: &str = r##"<path d="M6 11h12v2H6z"/>"##;
+pub const O_POWER: &str = r##"<path d="M13 3h-2v10h2V3zm4.83 2.17-1.42 1.42A6.92 6.92 0 0 1 19 12c0 3.87-3.13 7-7 7A6.995 6.995 0 0 1 7.58 6.58L6.17 5.17A8.932 8.932 0 0 0 3 12a9 9 0 0 0 18 0c0-2.74-1.23-5.18-3.17-6.83z"/>"##;
 pub const O_PLAYLIST_ADD: &str = r##"<path d="M14 10H3v2h11v-2zm0-4H3v2h11V6zm4 8v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zM3 16h7v-2H3v2z"/>"##;
 pub const O_PLAYLIST_PLAY: &str = r##"<path d="M3 10h11v2H3zm0-4h11v2H3zm0 8h7v2H3zm13-1v8l6-4z"/>"##;
 pub const O_PUSH_PIN: &str = r##"<path d="M14 4v5c0 1.12.37 2.16 1 3H9c.65-.86 1-1.9 1-3V4h4m3-2H7c-.55 0-1 .45-1 1s.45 1 1 1h1v5c0 1.66-1.34 3-3 3v2h5.97v7l1 1 1-1v-7H19v-2c-1.66 0-3-1.34-3-3V4h1c.55 0 1-.45 1-1s-.45-1-1-1z"/>"##;

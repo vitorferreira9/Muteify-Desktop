@@ -36,6 +36,8 @@ pub struct Preferences {
     /// Window size in logical pixels, as the user left it.
     pub window: Option<(f64, f64)>,
     pub maximized: bool,
+    /// When Windows starts the app, leave the window hidden, with only the tray icon.
+    pub start_minimized: bool,
     /// Whether the side panel (what plays now, the queue) is open.
     pub panel: bool,
     /// The library on the left shows only covers.
@@ -72,6 +74,7 @@ impl Default for Preferences {
             volume: 1.0,
             window: None,
             maximized: false,
+            start_minimized: false,
             panel: true,
             library_collapsed: false,
             library_width: None,

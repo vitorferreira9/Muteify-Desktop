@@ -30,6 +30,8 @@ src/
 ├── instance.rs      one running app; hands links over to it
 ├── server.rs        local web server: player page, offline audio, covers
 ├── model.rs         models used by the data and the UI
+├── startup.rs       starting with Windows
+├── tray.rs          the icon next to the clock, its menu and notice
 ├── overlay.rs       the window of the overlay for games, and its shortcut
 ├── core/            no knowledge of any screen or service
 │   ├── db.rs        SQLite connection and change notifications; schema.sql
@@ -188,6 +190,18 @@ way to work.
 one sends its link through the pipe and exits. The installer registers `muteify://`, so
 `muteify://p/<code>` opens a shared playlist and `muteify://open/...` opens a page.
 
+## Tray and starting with Windows
+
+Closing the window (its button, Alt+F4 or the taskbar) hides it and `tray.rs` says, with a
+notification, that the app is still open. `Quit` in the icon's menu ends it. So does a plain
+`WM_CLOSE`, which installers and the Task Manager send: only `SC_CLOSE` comes from the user.
+If the tray has no icon of ours, closing ends the app, as nothing could open it again.
+
+`startup.rs` writes the app's entry in the user's `Run` key, with `--autostart`. The registry
+is the only record of it, so the setting also shows what the Task Manager turned off. With
+"Start minimized" on, a start with that argument leaves the window hidden; opening the app by
+hand always shows it. Uninstalling removes the entry, updating does not.
+
 ## Installer and updates
 
 `cargo packager --release` reads `[package.metadata.packager]` in `Cargo.toml` and
@@ -205,9 +219,10 @@ the project has its own:
 `updater.rs` reads `releases/latest` of this repository when the window gets the focus, at
 most every 30 minutes. It downloads a newer installer, checks it against the published
 SHA-256 and runs it with `msiexec /qn` (silent), plus `REOPEN=1` to have the app open again. That happens when the
-user accepts, or when the app closes, never in the middle of a song.
+user accepts, or when the app quits, never in the middle of a song.
 
 ## Visual identity
 
 The same as on Android: AMOLED black `#000000`, lime `#C6F24E` as the only accent, and the
-Plus Jakarta Sans typeface. The color of a cover tints the header of its page and the lyrics.
+Plus Jakarta Sans typeface. The color of a cover tints the header of its page; behind the
+lyrics and the side panel is the cover itself, blurred.

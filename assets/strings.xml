@@ -310,6 +310,15 @@
     <string name="settings_name_hint">What should we call you</string>
     <string name="settings_set_name">Set your name</string>
     <string name="settings_edit_name">Edit name</string>
+    <string name="settings_startup">Startup</string>
+    <string name="settings_start_with_windows">Start with Windows</string>
+    <string name="settings_start_with_windows_subtitle">Opens Muteify when you sign in to the computer.</string>
+    <string name="settings_start_minimized">Start minimized</string>
+    <string name="settings_start_minimized_subtitle">Starts without the window, only in the tray next to the clock.</string>
+    <string name="tray_open">Open Muteify</string>
+    <string name="tray_quit">Quit</string>
+    <string name="tray_open_title">Muteify is still open</string>
+    <string name="tray_open_message">It is in the tray, next to the clock. To close it for good, right-click the icon and choose Quit.</string>
     <string name="settings_playback">Playback</string>
     <string name="settings_audio_source">Audio source</string>
     <string name="settings_autoplay">Autoplay</string>

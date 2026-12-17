@@ -15,6 +15,7 @@ use crate::core::strings::{plural, t, tf, Language};
 use crate::core::text::{file_size, song_count};
 use crate::data::updater::{UpdateState, Updater};
 use crate::overlay::{self, Held};
+use crate::startup;
 
 #[component]
 pub fn Settings() -> Element {
@@ -38,6 +39,7 @@ pub fn Settings() -> Element {
             div { class: "group",
                 GroupRow { shape: O_LANGUAGE, title: t("settings_language"), onclick: move |_| show(Overlay::Language), {value_text(Language::from_tag(&prefs.language).label())} }
             }
+            Startup { minimized: prefs.start_minimized }
             {group_label(t("settings_playback"))}
             div { class: "group",
                 GroupRow { shape: O_MUSIC_NOTE, title: t("settings_audio_source"), subtitle: t("provider_youtube_description"), {value_text("YouTube".into())} }
@@ -66,6 +68,34 @@ pub fn Settings() -> Element {
                 }
                 {group_divider()}
                 GroupRow { shape: O_TEXT_FIELDS, title: t("settings_typography"), subtitle: "Plus Jakarta Sans · SIL OFL 1.1" }
+            }
+        }
+    }
+}
+
+/// Starting with Windows, and whether the window then shows.
+#[component]
+fn Startup(minimized: bool) -> Element {
+    let mut on = use_signal(startup::enabled);
+    let toggle = move |_| {
+        if let Err(e) = startup::set(!on()) {
+            log::warn!("could not change what starts with Windows: {e}");
+        }
+        on.set(startup::enabled());
+    };
+    rsx! {
+        {group_label(t("settings_startup"))}
+        div { class: "group",
+            GroupRow { shape: O_POWER, title: t("settings_start_with_windows"), subtitle: t("settings_start_with_windows_subtitle"), checked: on(), onclick: toggle }
+            if on() {
+                {group_divider()}
+                GroupRow {
+                    shape: O_MINIMIZE,
+                    title: t("settings_start_minimized"),
+                    subtitle: t("settings_start_minimized_subtitle"),
+                    checked: minimized,
+                    onclick: move |_| app().prefs.edit(|p| p.start_minimized = !p.start_minimized),
+                }
             }
         }
     }

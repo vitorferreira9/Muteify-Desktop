@@ -40,6 +40,8 @@ use crate::player::media::Media;
 use crate::player::outputs;
 use crate::player::queue::Status;
 use crate::player::taskbar::{Press, Shown, Taskbar};
+use crate::startup;
+use crate::tray::{self, Action};
 
 const STYLE: &str = include_str!("../../assets/style.css");
 const GESTURES: &str = include_str!("../../assets/app.js");
@@ -61,13 +63,26 @@ pub fn leave() -> ! {
         p.maximized = MAXIMIZED.load(Ordering::Relaxed);
     });
     app().player.save();
+    tray::remove();
     app().updater.install_on_exit();
     std::process::exit(0)
 }
 
-/// [`leave`] for an event handler, which has to return something.
-fn quit() {
-    leave()
+/// Closing the window leaves the app in the tray, with the music. Before the first start is
+/// over, or without a tray icon, it ends the app.
+fn close_window() {
+    if app().prefs.get().onboarding_done && tray::announce() {
+        window().window.set_visible(false);
+    } else {
+        leave();
+    }
+}
+
+fn bring_to_front() {
+    let window = window();
+    window.window.set_visible(true);
+    window.window.set_minimized(false);
+    window.set_focus();
 }
 
 /// Installs the downloaded update; the installer opens the app again.
@@ -114,10 +129,15 @@ pub fn Root() -> Element {
         }
     });
     // Runs after the first drawing, so the window opens with something in it.
-    use_effect(|| window().window.set_visible(true));
+    use_effect(|| {
+        if !(startup::by_windows() && app().prefs.get().start_minimized) {
+            window().window.set_visible(true);
+        }
+    });
     use_player();
     use_media_keys();
     use_taskbar();
+    use_tray();
     game::use_overlay();
     let maximized = use_window_size();
     let ready = use_memo(|| PREFS.read().onboarding_done);
@@ -252,6 +272,21 @@ fn use_taskbar() {
     });
 }
 
+fn use_tray() {
+    use_future(|| async {
+        let Some(mut actions) = tray::attach(window().window.hwnd() as *mut c_void) else { return };
+        while let Some(action) = actions.recv().await {
+            match action {
+                Action::Open => bring_to_front(),
+                Action::Toggle => app().player.toggle(),
+                Action::Next => app().player.next(),
+                Action::Close => close_window(),
+                Action::Quit => leave(),
+            }
+        }
+    });
+}
+
 /// Follows the window's size; returns whether it is maximized.
 fn use_window_size() -> Signal<bool> {
     let window = window();
@@ -295,7 +330,7 @@ fn WindowControls(maximized: bool) -> Element {
             div { class: "window-edge", onmousedown: move |_| { let _ = window().window.drag_resize_window(ResizeDirection::North); } }
         }
         div { class: "lights",
-            button { class: "light red", "aria-label": t("action_close"), title: t("action_close"), onclick: move |_| quit(),
+            button { class: "light red", "aria-label": t("action_close"), title: t("action_close"), onclick: move |_| close_window(),
                 svg { view_box: "0 0 12 12", path { d: "m3.7 3.7 4.6 4.6m0-4.6-4.6 4.6" } }
             }
             button { class: "light yellow", "aria-label": t("window_minimize"), title: t("window_minimize"), onclick: move |_| window().window.set_minimized(true),
@@ -445,9 +480,7 @@ fn Shell() -> Element {
     use_future(|| async {
         let Some(mut links) = app().links.lock().unwrap().take() else { return };
         while let Some(link) = links.recv().await {
-            let window = window();
-            window.window.set_minimized(false);
-            window.set_focus();
+            bring_to_front();
             follow(&link);
         }
     });
