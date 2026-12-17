@@ -109,6 +109,8 @@ fn Overlay() -> Element {
     use_publish(|| app().prefs.watch(), &PREFS);
     use_publish(|| app().db.watch(), &REVISION);
     use_publish(overlay::watch, &SHOWN);
+    // Hidden almost all the time: it keeps little in memory until its shortcut is pressed.
+    use_effect(|| super::set_memory_low(!SHOWN()));
     use_future(|| async {
         let mut keys = document::eval(KEYS);
         while let Ok(key) = keys.recv::<String>().await {

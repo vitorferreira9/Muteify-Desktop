@@ -62,8 +62,9 @@ pub fn web_config() -> Config {
         .with_menu(None)
         .with_data_directory(data_dir().join("webview"))
         .with_disable_drag_drop_handler(true)
-        // Songs start by themselves, one after the other.
-        .with_windows_browser_args("--autoplay-policy=no-user-gesture-required --enable-features=msEdgeFluentOverlayScrollbar --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection")
+        // Songs start by themselves, one after the other. `--process-per-site` lets the main window
+        // and the game overlay share one renderer, as they show the same app: about 20 MB less.
+        .with_windows_browser_args("--autoplay-policy=no-user-gesture-required --process-per-site --enable-features=msEdgeFluentOverlayScrollbar --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection")
 }
 
 fn main() {

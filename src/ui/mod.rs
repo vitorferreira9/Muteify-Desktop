@@ -134,6 +134,7 @@ pub fn Root() -> Element {
             window().window.set_visible(true);
         }
     });
+    use_memory_level();
     use_player();
     use_media_keys();
     use_taskbar();
@@ -216,6 +217,35 @@ fn identify_to_youtube() -> windows::core::Result<()> {
         let mut token = 0;
         view.add_WebResourceRequested(&handler, &mut token)
     }
+}
+
+/// Asks WebView2 to use less memory while nobody sees the page; the music keeps playing.
+pub fn set_memory_low(low: bool) {
+    use dioxus::desktop::wry::WebViewExtWindows;
+    use webview2_com::Microsoft::Web::WebView2::Win32::*;
+    use windows::core::Interface;
+    let level = if low { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW } else { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL };
+    let set = unsafe { window().webview.controller().CoreWebView2().and_then(|v| v.cast::<ICoreWebView2_19>()).and_then(|v| v.SetMemoryUsageTargetLevel(level)) };
+    if let Err(e) = set {
+        log::warn!("could not change the memory level: {e}");
+    }
+}
+
+/// Low memory while the window is hidden in the tray or minimized. Windows says neither with an
+/// event the app always gets, so it looks every second.
+fn use_memory_level() {
+    use_future(|| async {
+        let mut low = false;
+        loop {
+            wait(1_000).await;
+            let window = window();
+            let hidden = !window.window.is_visible() || window.window.is_minimized();
+            if hidden != low {
+                low = hidden;
+                set_memory_low(low);
+            }
+        }
+    });
 }
 
 fn use_media_keys() {
