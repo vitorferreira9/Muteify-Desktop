@@ -154,17 +154,26 @@ pub fn Volume() -> Element {
     }
 }
 
+/// The cover behind what plays, blurred until only its colors are left, and darkened as much as
+/// the text over it needs. One per cover: give it the `url` as its key.
+#[component]
+fn Glow(url: String) -> Element {
+    let tint = use_tint(Some(url.clone()));
+    let src = cover_url(&url);
+    let glow = use_resource(move || {
+        let url = url.clone();
+        async move { rt::run(async move { app().covers.glow(&url).await }).await }
+    });
+    let glow = glow().flatten().unwrap_or(0.5);
+    rsx! {
+        div { class: "side-glow", style: "--tint:{tint};--glow:{glow}", "aria-hidden": "true", img { src, alt: "" } }
+    }
+}
+
 // The panel on the right
 
 #[component]
 pub fn SidePanel(panel: Panel) -> Element {
-    let artwork = use_memo(|| PLAYBACK.read().current().and_then(|i| i.artwork.clone()));
-    let tint = use_tint(artwork());
-    let glow = use_resource(move || async move {
-        let url = artwork()?;
-        rt::run(async move { app().covers.glow(&url).await }).await
-    });
-    let glow = glow().flatten().unwrap_or(0.5);
     let state = PLAYBACK.read();
     let Some(item) = state.current().cloned() else { return rsx! {} };
     let title = match (panel, &state.origin) {
@@ -182,9 +191,8 @@ pub fn SidePanel(panel: Panel) -> Element {
     });
     rsx! {
         aside { class: "side", "aria-label": "{title}",
-            // The cover, blurred until only its colors are left.
-            if let Some(url) = item.artwork.as_ref().filter(|_| panel == Panel::Playing) {
-                div { key: "{url}", class: "side-glow", style: "--tint:{tint};--glow:{glow}", "aria-hidden": "true", img { src: cover_url(url), alt: "" } }
+            if let Some(url) = item.artwork.clone().filter(|_| panel == Panel::Playing) {
+                Glow { key: "{url}", url }
             }
             div { class: "side-head",
                 div { class: "grow",
@@ -334,13 +342,16 @@ fn LyricsCard() -> Element {
     }
 }
 
-/// The lyrics over the whole page, in the colors of the cover.
+/// The lyrics over the whole page, on the blurred cover.
 #[component]
 pub fn LyricsPage() -> Element {
     let item = PLAYBACK.read().current().cloned();
-    let tint = use_tint(item.as_ref().and_then(|i| i.artwork.clone()));
+    let artwork = item.as_ref().and_then(|i| i.artwork.clone());
     rsx! {
-        div { class: "lyrics-page", style: "--tint:{tint}",
+        div { class: "lyrics-page",
+            if let Some(url) = artwork {
+                Glow { key: "{url}", url }
+            }
             match (&item, &*LYRICS.read()) {
                 (None, _) => note("queue_nothing_next"),
                 (_, Load::Ready(Some(Lyrics::Synced(lines)))) => rsx! { Lines { id: "lyrics-full", class: "lines", lines: lines.clone() } },

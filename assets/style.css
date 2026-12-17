@@ -422,7 +422,9 @@ button.card:hover:not(:disabled), .card.tap:hover { background: var(--surface-hi
 .lines button.past { color: var(--m-muted); }
 .lines button.now, .lines button:hover { color: var(--m); }
 .plain { white-space: pre-wrap; padding: 0 16px; user-select: text; }
-.lyrics-page { position: absolute; inset: 0; background: var(--tint); transition: --tint .6s; min-height: 100cqh; }
+.lyrics-page { position: absolute; inset: 0; min-height: 100cqh; }
+.lyrics-page .side-glow img { filter: blur(96px) brightness(var(--glow)) saturate(2); }
+.lyrics-page .side-glow ~ * { position: relative; }
 .page:has(.lyrics-page) { height: 100%; padding: 0; }
 .lyrics-page .lines, .lyrics-page .plain { height: 100%; overflow-y: auto; padding: 56px clamp(24px, 8cqi, 140px) 0; }
 .lyrics-page .lines { scroll-padding-top: 56px; }
