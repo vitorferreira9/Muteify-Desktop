@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.1](https://github.com/vitorferreira9/Muteify-Desktop/compare/v0.7.0...v0.7.1) (2026-12-17)
+
+
+### Performance Improvements
+
+* use less memory, above all while the window is hidden ([4bcdd37](https://github.com/vitorferreira9/Muteify-Desktop/commit/4bcdd378fa5b2b48b1a56c182b0a20d46e334dee))
+
 ## [0.7.0](https://github.com/vitorferreira9/Muteify-Desktop/compare/v0.6.0...v0.7.0) (2026-12-17)
 
 
