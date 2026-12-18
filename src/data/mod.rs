@@ -8,6 +8,7 @@ pub mod library;
 pub mod links;
 pub mod lyrics;
 pub mod matching;
+pub mod news;
 pub mod radio;
 pub mod share;
 pub mod sync;

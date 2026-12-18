@@ -56,6 +56,10 @@ with a share code.
   icon's menu. In Settings, Muteify can start with Windows, minimized if you like.
 - An overlay for games: a shortcut (`Alt+M`, or your own) opens the player, the queue, your
   playlists and the search over the game, without minimizing it. Turn it on in Settings.
+- Ask for a song out loud from any program (`Ctrl+Alt+T`): "toca Saturno do BIN". There is no
+  account or key: [Whisper](https://github.com/ggml-org/whisper.cpp) turns your voice into text on
+  your computer, and only the text is searched on YouTube Music. Its model (190 MB) is downloaded on
+  first use, and Settings has others.
 - Opening Muteify again, or a `muteify://` link, brings the running window to the front.
 
 **Import by link, no login or API key**
@@ -126,6 +130,7 @@ keys to liking the song, shuffle and repeat.
 | `Ctrl` + `Alt` + `→` / `Ctrl` + `Alt` + `←` | Next or previous song |
 | `Ctrl` + `Alt` + `↑` / `Ctrl` + `Alt` + `↓` | Volume up or down |
 | `Ctrl` + `Alt` + `M` | Mute |
+| `Ctrl` + `Alt` + `T` | Ask for a song by voice |
 
 These work in the app's window:
 
@@ -193,7 +198,8 @@ For the details, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 ## Building from source
 
 Requirements: Windows 10 or 11, and [Rust](https://rustup.rs) 1.85 or newer with the MSVC
-toolchain.
+toolchain, [CMake](https://cmake.org) and [LLVM](https://releases.llvm.org), whose `libclang` is
+found through `LIBCLANG_PATH` when it is not in the `PATH`.
 
 ```powershell
 git clone https://github.com/vitorferreira9/Muteify-Desktop.git

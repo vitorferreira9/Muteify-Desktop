@@ -105,6 +105,9 @@ svg { display: block; fill: currentColor; flex: none; }
 .top-pill { display: flex; align-items: center; gap: 8px; height: 36px; border-radius: 18px; padding: 0 14px; font-weight: 600; background: var(--surface-high); white-space: nowrap; }
 .top-pill:hover, .top-pill.on { background: var(--surface-highest); }
 .top-pill.on { color: var(--lime); }
+.top-news { position: relative; flex: none; }
+/* News of a version the user has not read. */
+.top-news[data-new]::after { content: ""; position: absolute; right: 5px; top: 5px; width: 8px; height: 8px; border-radius: 50%; background: var(--lime); box-shadow: 0 0 0 2px var(--bg); pointer-events: none; }
 .top-me { border-radius: 50%; padding: 4px; background: var(--surface-high); }
 .top-me:hover { background: var(--surface-highest); }
 
@@ -348,6 +351,9 @@ button.group-row:hover:not(:disabled) { background: rgba(255,255,255,.04); }
 .set-btn.primary { background: var(--lime); color: var(--on-lime); }
 .set-list button.group-row:hover .set-btn.primary { background: var(--lime); filter: brightness(1.1); }
 .set-btn.danger { color: var(--error); }
+.whisper { display: flex; align-items: center; gap: 8px; }
+.whisper .progress { margin-top: 6px; }
+.dialog .set-btn:hover { background: var(--surface-highest); }
 .set-storage { padding: 8px 0 16px; }
 @container (max-width: 760px) {
   .settings { grid-template-columns: minmax(0, 1fr); gap: 24px; padding-top: 24px; }
@@ -487,6 +493,12 @@ button.card:hover:not(:disabled), .card.tap:hover { background: var(--surface-hi
 .dialog .field { background: var(--surface-highest); }
 .dialog.modal { max-width: 520px; overflow-y: auto; }
 .dialog.modal .track { margin: 0; }
+.news { display: flex; flex-direction: column; gap: 20px; overflow-y: auto; min-height: 0; max-height: 60vh; margin-right: -12px; padding-right: 12px; }
+.news section + section { border-top: 1px solid var(--outline); padding-top: 20px; }
+.news-now { padding: 2px 8px; border-radius: 6px; background: var(--lime); color: var(--on-lime); font-size: 11px; line-height: 16px; font-weight: 700; }
+.news-group { margin: 10px 0 4px; font-size: 13px; line-height: 18px; font-weight: 700; color: var(--lime-soft); }
+.news ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; color: var(--text2); font-size: 14px; line-height: 20px; }
+.news li { list-style: disc; }
 .dialog .scroll { overflow-y: auto; min-height: 0; max-height: 420px; display: flex; flex-direction: column; gap: 4px; }
 .dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin: 8px -8px -8px 0; }
 .pick { display: flex; align-items: center; gap: 12px; padding: 4px; border-radius: 10px; width: 100%; text-align: left; flex: none; }

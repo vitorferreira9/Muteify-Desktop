@@ -1,0 +1,18 @@
+# The C++ runtime goes into the program, as not every Windows has it. An environment variable
+# RUSTFLAGS replaces this line, so it has to say it too.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+# How whisper.cpp is compiled, for `whisper-rs`.
+[env]
+# For every processor since 2013 to 2015, not only the one of the computer that compiles.
+GGML_NATIVE = "OFF"
+GGML_AVX = "ON"
+GGML_AVX2 = "ON"
+GGML_FMA = "ON"
+GGML_F16C = "ON"
+# By itself the crate compiles with no optimization on Windows, which is ten times slower.
+CMAKE_C_FLAGS_RELEASE = "/O2 /Ob2 /DNDEBUG"
+CMAKE_CXX_FLAGS_RELEASE = "/O2 /Ob2 /DNDEBUG"
+CMAKE_C_FLAGS_RELWITHDEBINFO = "/O2 /Ob2 /DNDEBUG"
+CMAKE_CXX_FLAGS_RELWITHDEBINFO = "/O2 /Ob2 /DNDEBUG"

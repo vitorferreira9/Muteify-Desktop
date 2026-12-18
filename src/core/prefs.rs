@@ -28,6 +28,8 @@ pub struct Preferences {
     /// The country whose charts Explore shows; None until the user picks one.
     pub explore_country: Option<String>,
     pub last_update_check: i64,
+    /// The version whose news the user saw last; its button has a dot until then.
+    pub news_seen: String,
     /// The copied link offered last, so that none is offered twice.
     pub last_link: Option<String>,
     /// Language tag, empty to follow the system.
@@ -63,6 +65,8 @@ pub struct Preferences {
     pub shortcuts: HashMap<String, String>,
     /// The player's shortcuts work over every program, not only in the app's window.
     pub shortcuts_everywhere: bool,
+    /// The Whisper model that writes down what was said; empty for the default one.
+    pub voice_whisper: String,
 }
 
 impl Default for Preferences {
@@ -76,6 +80,7 @@ impl Default for Preferences {
             recent_searches: Vec::new(),
             explore_country: None,
             last_update_check: 0,
+            news_seen: String::new(),
             last_link: None,
             language: String::new(),
             volume: 1.0,
@@ -94,6 +99,7 @@ impl Default for Preferences {
             discord_presence: true,
             shortcuts: HashMap::new(),
             shortcuts_everywhere: true,
+            voice_whisper: String::new(),
         }
     }
 }

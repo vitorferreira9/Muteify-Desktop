@@ -14,11 +14,15 @@ pub enum Action {
     Like,
     Shuffle,
     Repeat,
+    /// Asking for a song by voice.
+    Voice,
 }
 
 impl Action {
-    pub const ALL: [Action; 9] =
-        [Action::Play, Action::Next, Action::Previous, Action::VolumeUp, Action::VolumeDown, Action::Mute, Action::Like, Action::Shuffle, Action::Repeat];
+    pub const ALL: [Action; 10] = [
+        Action::Play, Action::Next, Action::Previous, Action::VolumeUp, Action::VolumeDown, Action::Mute, Action::Like, Action::Shuffle, Action::Repeat,
+        Action::Voice,
+    ];
 
     /// How the settings file names it.
     pub fn id(self) -> &'static str {
@@ -32,6 +36,7 @@ impl Action {
             Action::Like => "like",
             Action::Shuffle => "shuffle",
             Action::Repeat => "repeat",
+            Action::Voice => "voice",
         }
     }
 
@@ -51,6 +56,7 @@ impl Action {
             Action::Like => "shortcut_like",
             Action::Shuffle => "shortcut_shuffle",
             Action::Repeat => "shortcut_repeat",
+            Action::Voice => "shortcut_voice",
         }
     }
 
@@ -64,6 +70,7 @@ impl Action {
             Action::VolumeUp => "Ctrl+Alt+ArrowUp",
             Action::VolumeDown => "Ctrl+Alt+ArrowDown",
             Action::Mute => "Ctrl+Alt+KeyM",
+            Action::Voice => "Ctrl+Alt+KeyT",
             Action::Like | Action::Shuffle | Action::Repeat => "",
         }
     }

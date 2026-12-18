@@ -88,6 +88,13 @@ pub fn day(millis: i64) -> String {
     tf("date_day", &[&at.day(), &month(at.month()), &at.year()])
 }
 
+/// A written date to the day: "2026-12-18" is "18 de dez. de 2026".
+pub fn written_day(date: &str) -> String {
+    use chrono::{Datelike, NaiveDate};
+    let Ok(at) = date.parse::<NaiveDate>() else { return date.to_string() };
+    tf("date_day", &[&at.day(), &month(at.month()), &at.year()])
+}
+
 /// A release date, to the month: "2000-01-31" is "jan. de 2000", and "2000" stays.
 pub fn released(date: &str) -> String {
     let mut parts = date.split('-');

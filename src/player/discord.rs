@@ -13,7 +13,6 @@ use super::controller::{Player, Progress};
 use super::queue::{PlaybackState, Status};
 use crate::core::info::REPOSITORY;
 use crate::core::prefs::PrefsStore;
-use crate::core::strings::t;
 
 /// The application registered on Discord's developer portal: its name ("Muteify") is what the
 /// profile says the listener listens to. Empty turns the presence off.
@@ -48,7 +47,6 @@ struct Shown {
     title: String,
     artist: String,
     artwork: Option<String>,
-    video_id: Option<String>,
     /// Unix seconds when the song started and will end, for the progress bar.
     start: i64,
     end: Option<i64>,
@@ -80,9 +78,6 @@ impl Shown {
         if let Some(end) = self.end {
             activity["timestamps"]["end"] = json!(end);
         }
-        if let Some(id) = &self.video_id {
-            activity["buttons"] = json!([{ "label": t("discord_listen"), "url": format!("https://music.youtube.com/watch?v={id}") }]);
-        }
         activity
     }
 }
@@ -103,7 +98,6 @@ fn wanted(state: &PlaybackState, progress: Progress) -> Option<Shown> {
         title: item.title.clone(),
         artist: item.artist.clone(),
         artwork,
-        video_id: item.video_id.clone(),
         start,
         end: (duration > 0).then(|| start + duration / 1000),
     })

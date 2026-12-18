@@ -59,6 +59,11 @@ src/
 │   ├── controller.rs  state machine of what plays
 │   ├── media.rs     media keys and Windows' media controls
 │   └── outputs.rs   audio outputs
+├── voice/
+│   ├── mic.rs       records one request, up to the silence after it
+│   ├── notice.rs    the notice over every program
+│   ├── song.rs      which of the songs found was asked for
+│   └── whisper.rs   its models, and speech into text on this computer
 └── ui/              screens, menus and the player bar
 assets/              style sheet, page scripts, texts, font and logo
 installer/           MSI template, its texts, images and the icon
@@ -82,6 +87,23 @@ There is no dependency injection library: `App` (`app.rs`) is built by hand and 
 
 Texts live in `assets/strings.xml` and `assets/strings-pt.xml`, in Android's format, so a
 text can be copied between the two projects as it is. They are compiled into the program.
+
+## Requests by voice
+
+A global shortcut (`Ctrl+Alt+T`) records one sentence, and `ui/voice.rs` plays the song it names.
+
+- Whisper turns the speech into text on this computer. No language model reads it.
+- What was said is searched on YouTube Music, whose search forgives misspelled names: once as it
+  was said and once without the first word, usually a verb. `song::meant` takes the one whose
+  title and artist sound most like the request. There are no phrases in the code, and so no
+  commands such as pausing, which have shortcuts of their own.
+- The Whisper model is not in the installer. It is downloaded on the first request, from a
+  fixed revision, and checked by its SHA-256.
+- `.cargo/config.toml` says how whisper.cpp is compiled: optimized, and for any processor with
+  AVX2 rather than the one that compiles. The C++ runtime is linked in, so that
+  Muteify opens on a Windows without it.
+- The music pauses while the microphone is open, and goes on if no song is found.
+- The notice is a plain Windows window, not a web view: it opens at once and takes no focus.
 
 ## The overlay for games
 

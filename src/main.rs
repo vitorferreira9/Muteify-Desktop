@@ -13,6 +13,7 @@ mod shortcuts;
 mod startup;
 mod tray;
 mod ui;
+mod voice;
 
 use dioxus::desktop::tao::event::{Event, WindowEvent};
 use dioxus::desktop::tao::platform::windows::WindowBuilderExtWindows;

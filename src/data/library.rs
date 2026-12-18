@@ -171,6 +171,13 @@ impl Library {
             [limit],
         )
     }
+    /// The artists with most songs, by name.
+    pub fn main_artists(&self, limit: usize) -> Result<Vec<String>> {
+        let sql = "SELECT artist_name FROM tracks GROUP BY artist_name ORDER BY COUNT(*) DESC, artist_name LIMIT 400";
+        let lines: Vec<String> = self.db.read(|c| rows(c, sql, [], |r| r.get(0)))?;
+        let mut seen = HashSet::new();
+        Ok(lines.iter().flat_map(|l| crate::core::text::artists(l)).filter(|n| seen.insert(text_key(n))).take(limit).collect())
+    }
     /// Songs matching `query` that are favorited or in a playlist.
     pub fn search_saved(&self, query: &str) -> Result<Vec<Track>> {
         self.tracks(

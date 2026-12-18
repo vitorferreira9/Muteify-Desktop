@@ -243,7 +243,7 @@ fn version_code(tag: &str) -> Option<u32> {
 
 /// The bullet points of a changelog written by Release Please, as plain text: links keep their
 /// label, commit hashes go away.
-fn release_notes(markdown: &str) -> Vec<String> {
+pub(super) fn release_notes(markdown: &str) -> Vec<String> {
     static LINK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[([^\]]*)\]\([^)]*\)").unwrap());
     static COMMIT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s*\(\s*[0-9a-f]{7,40}\s*\)").unwrap());
     markdown

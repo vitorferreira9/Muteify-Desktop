@@ -394,6 +394,10 @@ pub enum Overlay {
     YourName,
     Sleep,
     Devices,
+    /// What each version of the app brought.
+    News,
+    /// The Whisper models, which write down what was said.
+    Whisper,
 }
 
 pub fn show(overlay: Overlay) {

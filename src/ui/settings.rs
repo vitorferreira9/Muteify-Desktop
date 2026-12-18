@@ -9,6 +9,7 @@ use super::icons::*;
 use super::kit::*;
 use super::shortcuts::TAKEN_KEYS;
 use super::state::*;
+use super::voice;
 use crate::app::app;
 use crate::core::info::{REPOSITORY, REPOSITORY_URL, VERSION};
 use crate::core::rt;
@@ -19,13 +20,15 @@ use crate::overlay::{self, Held};
 use crate::player::discord;
 use crate::shortcuts::{self, Action};
 use crate::startup;
+use crate::voice::whisper;
 
 /// The sections, in page order: the anchor each jumps to, its title and the mark beside it in the side list.
-const SECTIONS: [(&str, &str, &str); 9] = [
+const SECTIONS: [(&str, &str, &str); 10] = [
     ("set-general", "settings_general", O_LANGUAGE),
     ("set-startup", "settings_startup", O_POWER),
     ("set-playback", "settings_playback", O_MUSIC_NOTE),
     ("set-shortcuts", "settings_shortcuts", O_KEYBOARD),
+    ("set-voice", "settings_voice", O_MIC),
     ("set-games", "settings_games", O_GAMEPAD),
     ("set-downloads", "settings_downloads", O_FOLDER),
     ("set-updates", "settings_updates", O_SYSTEM_UPDATE),
@@ -122,6 +125,7 @@ pub fn Settings() -> Element {
                         }
                     }
                     Shortcuts { everywhere: prefs.shortcuts_everywhere }
+                    Voice { keys: Action::Voice.keys(&prefs), hearer: whisper::model(&prefs.voice_whisper) }
                     Games { on: prefs.game_overlay, shortcut: prefs.game_shortcut.clone() }
                     Downloads { unmetered: prefs.download_wifi_only }
                     if updates { Updates { auto: prefs.auto_update } }
@@ -287,6 +291,31 @@ fn Shortcuts(everywhere: bool) -> Element {
                     span { class: "set-btn", {t("settings_download_folder_reset_action")} }
                 }
             }
+        }
+    }
+}
+
+/// Requests by voice: how they work, what hears them and what leaves the computer.
+#[component]
+fn Voice(keys: Option<String>, hearer: &'static whisper::Model) -> Element {
+    let status = voice::use_whisper()();
+    let hearer_state = match status.downloading {
+        Some((id, percent)) if id == hearer.id => tf("whisper_downloading", &[&percent]),
+        _ if status.installed.contains(&hearer.id) => tf("whisper_installed", &[&file_size(hearer.bytes)]),
+        _ => tf("whisper_first_use", &[&file_size(hearer.bytes)]),
+    };
+    rsx! {
+        Block { id: "set-voice", title: t("settings_voice"),
+            GroupRow { title: t("voice_how"), subtitle: t("voice_how_subtitle"), onclick: move |_| voice::press(),
+                if let Some(keys) = keys { {key_caps(&keys)} }
+                span { class: "set-btn", {t("voice_try")} }
+            }
+            {group_divider()}
+            GroupRow { title: t("voice_whisper"), subtitle: hearer_state, onclick: move |_| show(Overlay::Whisper),
+                span { class: "set-select", "{hearer.name}" {icon(O_EXPAND_MORE, 18)} }
+            }
+            {group_divider()}
+            GroupRow { title: t("voice_privacy"), subtitle: t("voice_privacy_subtitle") }
         }
     }
 }

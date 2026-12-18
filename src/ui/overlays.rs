@@ -6,17 +6,21 @@ use dioxus::prelude::*;
 use super::icons::*;
 use super::kit::*;
 use super::state::*;
+use super::voice;
 use super::{importer, player, playlist};
 use crate::app::app;
 use crate::core::strings::{self, plural, t, tf, Language};
 use crate::core::text::{self, file_size, song_count};
+use crate::core::info::VERSION;
 use crate::core::{rt, user_message};
 use crate::data::covers::OWN_PREFIX;
 use crate::data::downloads::Quality;
+use crate::data::news;
 use crate::data::radio::{self, VersionKind};
 use crate::data::share::{self, Shared};
 use crate::model::{Folder, PlaylistSummary, ShelfId, Track};
 use crate::player::queue::QueueItem;
+use crate::voice::whisper;
 
 #[component]
 pub fn Overlays() -> Element {
@@ -138,6 +142,8 @@ pub fn Overlays() -> Element {
         },
         Overlay::Sleep => rsx! { player::SleepMenu {} },
         Overlay::Devices => rsx! { player::DevicesMenu {} },
+        Overlay::News => rsx! { NewsDialog {} },
+        Overlay::Whisper => rsx! { WhisperDialog {} },
     }
 }
 
@@ -531,6 +537,99 @@ fn QualityDialog(playlist: PlaylistSummary) -> Element {
                     }
                     if total > 0 {
                         span { class: "label-m c3", {tf("download_estimate", &[&file_size(quality.estimate_bytes(total))])} }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The Whisper models: installs, picks and removes them.
+#[component]
+fn WhisperDialog() -> Element {
+    let status = voice::use_whisper()();
+    let chosen = whisper::model(&PREFS.read().voice_whisper);
+    rsx! {
+        Modal { title: t("voice_whisper"),
+            div { class: "c2", {t("voice_whisper_message")} }
+            for model in &whisper::MODELS {
+                {
+                    let here = status.installed.contains(&model.id);
+                    let percent = status.downloading.filter(|(id, _)| *id == model.id).map(|(_, percent)| percent);
+                    let on = here && model == chosen;
+                    rsx! {
+                        div { key: "{model.id}", class: "whisper",
+                            button {
+                                class: "opt big grow",
+                                disabled: percent.is_some(),
+                                "aria-pressed": "{on}",
+                                // Picking one that is not here installs it.
+                                onclick: move |_| {
+                                    app().prefs.edit(|p| p.voice_whisper = model.id.into());
+                                    voice::install(model);
+                                },
+                                span { class: if on { "radio on" } else { "radio" } }
+                                span { class: "grow",
+                                    div { class: "title-s", "{model.name}" }
+                                    div { class: "body-s c2", {t(model.about)} }
+                                    div { class: "label-m c3",
+                                        if let Some(percent) = percent {
+                                            {tf("whisper_downloading", &[&percent])}
+                                        } else if here {
+                                            {tf("whisper_installed", &[&file_size(model.bytes)])}
+                                        } else {
+                                            {tf("whisper_missing", &[&file_size(model.bytes)])}
+                                        }
+                                    }
+                                    if let Some(percent) = percent {
+                                        div { class: "progress", i { style: "width:{percent}%" } }
+                                    }
+                                }
+                            }
+                            if here {
+                                button { class: "set-btn danger", "aria-label": tf("whisper_remove_label", &[&model.name]),
+                                    onclick: move |_| {
+                                        whisper::remove(model);
+                                        // Another one that is here takes its place.
+                                        if let Some(other) = whisper::status().borrow().installed.first().filter(|_| on) {
+                                            app().prefs.edit(|p| p.voice_whisper = other.to_string());
+                                        }
+                                    },
+                                    {t("whisper_remove")}
+                                }
+                            } else if percent.is_none() {
+                                button { class: "set-btn", "aria-label": tf("whisper_install_label", &[&model.name]), onclick: move |_| voice::install(model), {t("whisper_install")} }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// What each version brought, latest first.
+#[component]
+fn NewsDialog() -> Element {
+    let versions = use_hook(news::versions);
+    use_hook(|| app().prefs.edit(|p| p.news_seen = VERSION.into()));
+    rsx! {
+        Modal { title: t("news_title"),
+            div { class: "news",
+                for version in versions {
+                    section { key: "{version.version}",
+                        div { class: "row g8",
+                            h3 { class: "title-l bold", "{version.version}" }
+                            if version.version == VERSION { span { class: "news-now", {t("news_installed")} } }
+                            span { class: "grow" }
+                            span { class: "body-s c3", {text::written_day(&version.date)} }
+                        }
+                        for group in version.groups {
+                            div { class: "news-group", "{t(group.title)}" }
+                            ul {
+                                for note in group.notes { li { "{note}" } }
+                            }
+                        }
                     }
                 }
             }

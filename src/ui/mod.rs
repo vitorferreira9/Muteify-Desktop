@@ -15,6 +15,7 @@ mod search;
 mod shortcuts;
 mod settings;
 mod state;
+mod voice;
 
 use dioxus::desktop::tao::event::{Event as TaoEvent, WindowEvent};
 use dioxus::desktop::tao::platform::windows::WindowExtWindows;
@@ -32,7 +33,8 @@ use state::*;
 
 use crate::app::app;
 use crate::core::strings::{self, t, tf};
-use crate::core::{info::NAME, rt};
+use crate::core::info::{NAME, VERSION};
+use crate::core::rt;
 use crate::data::updater::UpdateState;
 use crate::data::{explore, share, youtube};
 use crate::model::ShelfId;
@@ -600,6 +602,9 @@ fn TopBar() -> Element {
                 search::SearchField {}
             }
             div { class: "row g8 side-r",
+                div { class: "top-news", "data-new": (PREFS.read().news_seen != VERSION).then_some("1"),
+                    IconBtn { shape: O_ARTICLE, label: t("news_title"), size: 22, class: "top-btn", onclick: move |_| show(Overlay::News) }
+                }
                 button { class: if on(Tab::Import) { "top-pill on" } else { "top-pill" }, title: t("nav_import"), onclick: move |_| open(Route::Root(Tab::Import)),
                     {icon(O_LIBRARY_ADD, 18)}
                     span { {t("nav_import")} }

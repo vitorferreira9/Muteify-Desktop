@@ -15,7 +15,8 @@ Bugs of the phone app go to [Muteify for Android](https://github.com/vitorferrei
 ## Development setup
 
 1. Install [Rust](https://rustup.rs) 1.85 or newer. On Windows, rustup offers to install the
-   Visual Studio C++ build tools it needs.
+   Visual Studio C++ build tools it needs. Install [CMake](https://cmake.org) and
+   [LLVM](https://releases.llvm.org) too, which compile Whisper.
 2. Clone the repository and run the tests and the app:
 
    ```powershell
@@ -65,6 +66,10 @@ pull request titled `chore(main): release x.y.z` with the next version, in `Carg
 `Cargo.lock`, and `CHANGELOG.md`. Merging it creates the tag and the GitHub release, then
 calls [`.github/workflows/release.yml`](.github/workflows/release.yml) to build the
 installer. The current version is kept in `.release-please-manifest.json`.
+
+The app shows the changelog under **What's new**. Write the Portuguese notes of the next version
+in [`assets/news-pt.md`](assets/news-pt.md) before merging it; without them its notes show in
+English.
 
 A version tag can still be pushed by hand, which runs the same build. The version in
 `Cargo.toml` must match the tag:

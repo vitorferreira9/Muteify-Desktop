@@ -29,12 +29,12 @@ jobs:
       - name: Unit tests
         run: cargo test --locked
         env:
-          RUSTFLAGS: -D warnings
+          RUSTFLAGS: -D warnings -C target-feature=+crt-static
 
       - name: Debug build
         run: cargo build --locked
         env:
-          RUSTFLAGS: -D warnings
+          RUSTFLAGS: -D warnings -C target-feature=+crt-static
 
       - uses: actions/upload-artifact@v7
         with:

@@ -8,8 +8,8 @@ use std::str::FromStr;
 use tokio::sync::mpsc;
 
 use super::game::RECORDING;
-use super::player;
 use super::state::*;
+use super::{player, voice};
 use crate::app::app;
 use crate::shortcuts::Action;
 
@@ -88,5 +88,6 @@ pub fn perform(action: Action) {
         Action::Like => player::toggle_like(),
         Action::Shuffle => player.cycle_shuffle(),
         Action::Repeat => player.cycle_repeat(),
+        Action::Voice => voice::press(),
     }
 }
