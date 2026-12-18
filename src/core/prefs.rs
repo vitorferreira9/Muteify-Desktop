@@ -56,6 +56,8 @@ pub struct Preferences {
     pub game_overlay: bool,
     /// As [`crate::overlay::shortcut`] writes it.
     pub game_shortcut: String,
+    /// Show on Discord, through the app open on this computer, what is playing.
+    pub discord_presence: bool,
 }
 
 impl Default for Preferences {
@@ -84,6 +86,7 @@ impl Default for Preferences {
             download_dir: None,
             game_overlay: false,
             game_shortcut: crate::overlay::DEFAULT_SHORTCUT.into(),
+            discord_presence: true,
         }
     }
 }

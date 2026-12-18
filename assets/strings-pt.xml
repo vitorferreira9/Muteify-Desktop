@@ -328,6 +328,9 @@
     <string name="settings_audio_source">Fonte do áudio</string>
     <string name="settings_autoplay">Reprodução automática</string>
     <string name="settings_autoplay_subtitle">Quando a fila acaba, continua com músicas parecidas.</string>
+    <string name="settings_discord">Mostrar no Discord</string>
+    <string name="settings_discord_subtitle">Seu perfil do Discord mostra a música tocando, enquanto o Discord estiver aberto neste computador.</string>
+    <string name="discord_listen">Ouvir no YouTube Music</string>
     <string name="settings_games">Jogos</string>
     <string name="game_overlay">Sobreposição no jogo</string>
     <string name="game_overlay_subtitle">Controla a música por cima do jogo, sem minimizar. Se o jogo minimizar ou ela não aparecer, coloque o jogo em janela sem bordas.</string>
@@ -451,6 +454,9 @@
     <string name="import_how_step3_desktop">Escolha Copiar link e volte aqui</string>
     <string name="settings_download_folder">Pasta dos downloads</string>
     <string name="settings_download_folder_reset">Voltar à pasta padrão</string>
+    <string name="settings_download_folder_change">Alterar</string>
+    <string name="settings_download_folder_reset_action">Redefinir</string>
+    <string name="settings_download_clear_action">Remover</string>
     <string name="settings_download_folder_moving">Movendo as músicas…</string>
     <string name="settings_download_folder_error">Não foi possível usar essa pasta. Escolha outra.</string>
     <string name="window_minimize">Minimizar</string>

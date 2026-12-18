@@ -66,6 +66,7 @@ pub fn build(links: mpsc::UnboundedReceiver<String>, link: Option<String>) -> an
     let downloads = Downloads::new(db.clone(), prefs.clone(), matching.clone(), dir.join("downloads"));
     downloads.start();
     let (player, commands) = Player::new(matching.clone(), radio.clone(), downloads.clone(), prefs.clone(), dir.clone());
+    crate::player::discord::start(player.clone(), prefs.clone());
     let app = App {
         server: server::start(downloads.clone(), covers.clone())?,
         sync: Sync::new(matching.clone()),
