@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.10.0](https://github.com/vitorferreira9/Muteify-Desktop/compare/v0.9.0...v0.10.0) (2026-12-18)
+
+
+### Features
+
+* ask for a song by voice from any program, with no account or key ([4dc2de8](https://github.com/vitorferreira9/Muteify-Desktop/commit/4dc2de861a771ef46c5c2e38199178fd8aa0cf1c))
+* see what each version brought, from the notes icon at the top right ([4dc2de8](https://github.com/vitorferreira9/Muteify-Desktop/commit/4dc2de861a771ef46c5c2e38199178fd8aa0cf1c))
+
+
+### Bug Fixes
+
+* take the YouTube Music button off the Discord status ([4dc2de8](https://github.com/vitorferreira9/Muteify-Desktop/commit/4dc2de861a771ef46c5c2e38199178fd8aa0cf1c))
+
 ## [0.9.0](https://github.com/vitorferreira9/Muteify-Desktop/compare/v0.8.0...v0.9.0) (2026-12-18)
 
 
