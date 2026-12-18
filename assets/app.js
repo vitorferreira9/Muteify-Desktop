@@ -11,10 +11,34 @@ const typing = () => {
   const el = document.activeElement;
   return el?.tagName === "TEXTAREA" || (el?.tagName === "INPUT" && el.type !== "range");
 };
+// Ctrl+Alt is AltGr to Windows, and where that types a symbol the page is told of neither key.
+const altGr = (e) => e.getModifierState("AltGraph");
+// A shortcut being recorded hears them as they were pressed.
+document.addEventListener("keydown", (e) => {
+  if (!e.isTrusted || !altGr(e) || (e.ctrlKey && e.altKey) || !e.target.closest?.("[data-recording]")) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  const { key, code, shiftKey, metaKey } = e;
+  e.target.dispatchEvent(new KeyboardEvent("keydown", { key, code, shiftKey, metaKey, ctrlKey: true, altKey: true, bubbles: true, cancelable: true }));
+}, true);
+
+// The keys held, as `overlay::shortcut` writes them.
+const combination = (e) => {
+  const key = /^[a-z]$/i.test(e.key) ? `Key${e.key.toUpperCase()}` : e.code || e.key;
+  return [(e.ctrlKey || altGr(e)) && "Ctrl", (e.altKey || altGr(e)) && "Alt", e.shiftKey && "Shift", e.metaKey && "Super", key].filter(Boolean).join("+");
+};
 document.addEventListener("keydown", (e) => {
   // The settings are recording a shortcut.
   if (e.target.closest?.("[data-recording]")) return;
-  if (e.key === "Escape" || (e.altKey && e.key === "ArrowLeft")) {
+  const keys = combination(e);
+  const action = window.shortcuts?.[keys];
+  // In a field, AltGr types symbols and these keys move or erase.
+  const text = typing() && (altGr(e) || /(Arrow\w+|Home|End|Insert|Delete)$/.test(keys));
+  if (action && !text) {
+    e.preventDefault();
+    // Held down, only the volume goes on.
+    if (!e.repeat || action.startsWith("volume")) send({ kind: "shortcut", id: action });
+  } else if (e.key === "Escape" || (e.altKey && e.key === "ArrowLeft")) {
     e.preventDefault();
     send({ kind: "back" });
   } else if (e.altKey && e.key === "ArrowRight") {

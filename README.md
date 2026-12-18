@@ -116,6 +116,19 @@ with a share code.
 
 ### Keyboard shortcuts
 
+These work over any program, even with Muteify minimized or in the tray. Change them, remove
+them or keep them to the app's window in **Settings › Shortcuts**, where you can also give
+keys to liking the song, shuffle and repeat.
+
+| Keys | Action |
+| --- | --- |
+| `Ctrl` + `Alt` + `P` | Play or pause |
+| `Ctrl` + `Alt` + `→` / `Ctrl` + `Alt` + `←` | Next or previous song |
+| `Ctrl` + `Alt` + `↑` / `Ctrl` + `Alt` + `↓` | Volume up or down |
+| `Ctrl` + `Alt` + `M` | Mute |
+
+These work in the app's window:
+
 | Keys | Action |
 | --- | --- |
 | `Space` | Play or pause |

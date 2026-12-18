@@ -32,6 +32,7 @@ src/
 ├── model.rs         models used by the data and the UI
 ├── startup.rs       starting with Windows
 ├── tray.rs          the icon next to the clock, its menu and notice
+├── shortcuts.rs     the player's shortcuts: their actions, first keys and the user's
 ├── overlay.rs       the window of the overlay for games, and its shortcut
 ├── core/            no knowledge of any screen or service
 │   ├── db.rs        SQLite connection and change notifications; schema.sql

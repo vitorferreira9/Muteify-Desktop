@@ -49,6 +49,27 @@ pub fn like_playing(like: bool) {
     }
 }
 
+/// Likes the song playing now, or stops liking it; podcast episodes cannot be liked.
+pub fn toggle_like() {
+    let Some(item) = PLAYBACK.peek().current().cloned().filter(|i| !i.episode) else { return };
+    let liked = item.is_saved() && app().library.is_favorite(item.track_id).unwrap_or(false);
+    like_playing(!liked);
+}
+
+/// What the mute button brings back.
+static BEFORE_MUTE: std::sync::Mutex<f64> = std::sync::Mutex::new(1.0);
+
+pub fn toggle_mute() {
+    let volume = app().prefs.get().volume;
+    let mut before = BEFORE_MUTE.lock().unwrap_or_else(|e| e.into_inner());
+    if volume == 0.0 {
+        app().player.set_volume(*before);
+    } else {
+        *before = volume;
+        app().player.set_volume(0.0);
+    }
+}
+
 /// Opens the menu of a song of the queue; podcast episodes have none.
 fn show_song_menu(item: &QueueItem) {
     if item.episode {
@@ -120,20 +141,11 @@ pub fn PlayerBar() -> Element {
 #[component]
 pub fn Volume() -> Element {
     let volume = PREFS.read().volume;
-    // What the mute button brings back.
-    let mut before = use_signal(|| if volume > 0.0 { volume } else { 1.0 });
     let muted = volume == 0.0;
     rsx! {
         div { class: "volume",
             IconBtn { shape: if muted { F_VOLUME_OFF } else { F_VOLUME_UP }, label: t(if muted { "volume_unmute" } else { "volume_mute" }), size: 20, class: "icon-btn small",
-                onclick: move |_| {
-                    if muted {
-                        app().player.set_volume(before());
-                    } else {
-                        before.set(volume);
-                        app().player.set_volume(0.0);
-                    }
-                },
+                onclick: move |_| toggle_mute(),
             }
             div { class: "seek", style: "--f:{volume}",
                 input {

@@ -58,6 +58,11 @@ pub struct Preferences {
     pub game_shortcut: String,
     /// Show on Discord, through the app open on this computer, what is playing.
     pub discord_presence: bool,
+    /// The keys the user gave the player's shortcuts, by [`crate::shortcuts::Action::id`]; empty
+    /// for none. Those left as they came are not here.
+    pub shortcuts: HashMap<String, String>,
+    /// The player's shortcuts work over every program, not only in the app's window.
+    pub shortcuts_everywhere: bool,
 }
 
 impl Default for Preferences {
@@ -87,6 +92,8 @@ impl Default for Preferences {
             game_overlay: false,
             game_shortcut: crate::overlay::DEFAULT_SHORTCUT.into(),
             discord_presence: true,
+            shortcuts: HashMap::new(),
+            shortcuts_everywhere: true,
         }
     }
 }

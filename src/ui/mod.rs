@@ -12,6 +12,7 @@ mod overlays;
 mod player;
 mod playlist;
 mod search;
+mod shortcuts;
 mod settings;
 mod state;
 
@@ -140,6 +141,7 @@ pub fn Root() -> Element {
     use_taskbar();
     use_tray();
     game::use_overlay();
+    shortcuts::use_shortcuts();
     let maximized = use_window_size();
     let ready = use_memo(|| PREFS.read().onboarding_done);
     let language = use_memo(|| PREFS.read().language.clone());
@@ -409,6 +411,8 @@ enum Gesture {
     Toggle,
     Next,
     Previous,
+    /// A shortcut of the player, by [`crate::shortcuts::Action::id`].
+    Shortcut { id: String },
     Focus,
     Move { list: String, from: usize, to: usize },
     /// A playlist or folder dropped before or after another one of the library.
@@ -432,6 +436,11 @@ fn on_gesture(gesture: Gesture, mut offer: Signal<Option<importer::Offer>>) {
         Gesture::Toggle => app().player.toggle(),
         Gesture::Next => app().player.next(),
         Gesture::Previous => app().player.previous(true),
+        Gesture::Shortcut { id } => {
+            if let Some(action) = crate::shortcuts::Action::from_id(&id) {
+                shortcuts::perform(action);
+            }
+        }
         Gesture::Focus => {
             app().updater.check_if_due();
             if let Some(found) = importer::offer() {

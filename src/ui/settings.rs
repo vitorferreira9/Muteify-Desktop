@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use super::game::{key_caps, RECORDING, TAKEN};
 use super::icons::*;
 use super::kit::*;
+use super::shortcuts::TAKEN_KEYS;
 use super::state::*;
 use crate::app::app;
 use crate::core::info::{REPOSITORY, REPOSITORY_URL, VERSION};
@@ -16,13 +17,15 @@ use crate::core::text::{file_size, song_count};
 use crate::data::updater::{UpdateState, Updater};
 use crate::overlay::{self, Held};
 use crate::player::discord;
+use crate::shortcuts::{self, Action};
 use crate::startup;
 
 /// The sections, in page order: the anchor each jumps to, its title and the mark beside it in the side list.
-const SECTIONS: [(&str, &str, &str); 8] = [
+const SECTIONS: [(&str, &str, &str); 9] = [
     ("set-general", "settings_general", O_LANGUAGE),
     ("set-startup", "settings_startup", O_POWER),
     ("set-playback", "settings_playback", O_MUSIC_NOTE),
+    ("set-shortcuts", "settings_shortcuts", O_KEYBOARD),
     ("set-games", "settings_games", O_GAMEPAD),
     ("set-downloads", "settings_downloads", O_FOLDER),
     ("set-updates", "settings_updates", O_SYSTEM_UPDATE),
@@ -118,6 +121,7 @@ pub fn Settings() -> Element {
                             }
                         }
                     }
+                    Shortcuts { everywhere: prefs.shortcuts_everywhere }
                     Games { on: prefs.game_overlay, shortcut: prefs.game_shortcut.clone() }
                     Downloads { unmetered: prefs.download_wifi_only }
                     if updates { Updates { auto: prefs.auto_update } }
@@ -176,32 +180,120 @@ fn Startup(minimized: bool) -> Element {
     }
 }
 
-/// The overlay for games and its shortcut, which a click records again.
+/// A shortcut, which a click records again.
 #[component]
-fn Games(on: bool, shortcut: String) -> Element {
-    let recording = RECORDING();
-    let taken = on && !recording && TAKEN();
-    // Leaving the page stops the recording, which would keep the shortcut asleep.
-    use_drop(|| *RECORDING.write() = false);
+fn ShortcutRow(
+    /// Tells it apart from the others while it is recorded.
+    id: &'static str,
+    title: String,
+    #[props(default)] subtitle: Option<String>,
+    keys: Option<String>,
+    /// Another program has it.
+    taken: bool,
+    /// What it does; None is the games' overlay, which cannot go without a shortcut.
+    action: Option<Action>,
+    onrecord: EventHandler<Option<String>>,
+) -> Element {
+    let recording = RECORDING() == Some(id);
+    let mut refused = use_signal(|| None::<String>);
+    let stop = move || {
+        if *RECORDING.peek() == Some(id) {
+            *RECORDING.write() = None;
+        }
+    };
+    // Leaving the page stops the recording, which would keep the shortcuts asleep.
+    use_drop(stop);
     let record = move |e: KeyboardEvent| {
-        if !*RECORDING.peek() {
+        if *RECORDING.peek() != Some(id) {
             return;
         }
         e.prevent_default();
         let held = e.modifiers();
         let held = Held { ctrl: held.ctrl(), alt: held.alt(), shift: held.shift(), win: held.meta() };
-        let key = e.key();
-        if key != Key::Escape {
-            let Some(made) = overlay::shortcut(&key.to_string(), &e.code().to_string(), held) else { return };
-            app().prefs.edit(|p| p.game_shortcut = made);
+        match e.key() {
+            Key::Escape => {}
+            Key::Backspace if action.is_some() => onrecord.call(None),
+            key => {
+                let Some(made) = overlay::shortcut(&key.to_string(), &e.code().to_string(), held) else { return };
+                if let Some(owner) = shortcuts::owner(&PREFS.peek(), &made, action) {
+                    refused.set(Some(tf("shortcut_in_use", &[&overlay::keys(&made).join(" + "), &t(owner)])));
+                    return;
+                }
+                onrecord.call(Some(made));
+            }
         }
-        *RECORDING.write() = false;
+        stop();
     };
-    let hint = match (recording, taken) {
-        (true, _) => "game_shortcut_recording",
-        (_, true) => "game_shortcut_taken",
-        _ => "game_shortcut_subtitle",
+    let (hint, wrong) = match refused() {
+        Some(text) if recording => (Some(text), true),
+        _ if recording => (Some(t(if action.is_some() { "shortcut_recording" } else { "game_shortcut_recording" })), false),
+        _ if taken => (Some(t("game_shortcut_taken")), true),
+        _ => (subtitle, false),
     };
+    rsx! {
+        button { class: "group-row", "data-recording": recording.then_some("1"),
+            onclick: move |_| {
+                refused.set(None);
+                *RECORDING.write() = Some(id);
+            },
+            onkeydown: record,
+            onblur: move |_| stop(),
+            span { class: "grow",
+                div { class: "title-s", "{title}" }
+                if let Some(hint) = hint {
+                    div { class: if wrong { "body-s err" } else { "body-s c2" }, "{hint}" }
+                }
+            }
+            if recording {
+                span { class: "lime", {t("game_shortcut_press")} }
+            } else if let Some(keys) = keys {
+                {key_caps(&keys)}
+            } else {
+                span { class: "c3", {t("shortcut_none")} }
+            }
+        }
+    }
+}
+
+/// The player's shortcuts and where they work.
+#[component]
+fn Shortcuts(everywhere: bool) -> Element {
+    let prefs = PREFS.read();
+    let taken = TAKEN_KEYS();
+    rsx! {
+        Block { id: "set-shortcuts", title: t("settings_shortcuts"),
+            GroupRow {
+                title: t("shortcuts_everywhere"),
+                subtitle: t("shortcuts_everywhere_subtitle"),
+                checked: everywhere,
+                onclick: move |_| app().prefs.edit(|p| p.shortcuts_everywhere = !p.shortcuts_everywhere),
+            }
+            for action in Action::ALL {
+                Fragment { key: "{action.id()}",
+                    {group_divider()}
+                    ShortcutRow {
+                        id: action.id(),
+                        title: t(action.title()),
+                        keys: action.keys(&prefs),
+                        taken: taken.contains(&action),
+                        action,
+                        onrecord: move |keys| app().prefs.edit(|p| action.set(p, keys)),
+                    }
+                }
+            }
+            if !prefs.shortcuts.is_empty() {
+                {group_divider()}
+                GroupRow { title: t("shortcuts_reset"), onclick: move |_| app().prefs.edit(|p| p.shortcuts.clear()),
+                    span { class: "set-btn", {t("settings_download_folder_reset_action")} }
+                }
+            }
+        }
+    }
+}
+
+/// The overlay for games and its shortcut.
+#[component]
+fn Games(on: bool, shortcut: String) -> Element {
     rsx! {
         Block { id: "set-games", title: t("settings_games"),
             GroupRow {
@@ -211,19 +303,18 @@ fn Games(on: bool, shortcut: String) -> Element {
                 onclick: move |_| app().prefs.edit(|p| p.game_overlay = !p.game_overlay),
             }
             {group_divider()}
-            button { class: "group-row", "data-recording": recording.then_some("1"),
-                onclick: move |_| *RECORDING.write() = true,
-                onkeydown: record,
-                onblur: move |_| *RECORDING.write() = false,
-                span { class: "grow",
-                    div { class: "title-s", {t("game_shortcut")} }
-                    div { class: if taken { "body-s err" } else { "body-s c2" }, {t(hint)} }
-                }
-                if recording {
-                    span { class: "lime", {t("game_shortcut_press")} }
-                } else {
-                    {key_caps(&shortcut)}
-                }
+            ShortcutRow {
+                id: "game",
+                title: t("game_shortcut"),
+                subtitle: t("game_shortcut_subtitle"),
+                keys: shortcut,
+                taken: on && TAKEN(),
+                action: None,
+                onrecord: move |keys: Option<String>| {
+                    if let Some(keys) = keys {
+                        app().prefs.edit(|p| p.game_shortcut = keys);
+                    }
+                },
             }
         }
     }

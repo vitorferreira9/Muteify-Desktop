@@ -27,8 +27,8 @@ const MAX_QUEUE: usize = 50;
 /// Songs of the library shown above those of YouTube Music.
 const MAX_SAVED: usize = 4;
 
-/// Whether the settings are waiting for a new shortcut: the current one sleeps meanwhile.
-pub static RECORDING: GlobalSignal<bool> = Signal::global(|| false);
+/// The shortcut the settings are waiting for, if any: all of them sleep meanwhile.
+pub static RECORDING: GlobalSignal<Option<&'static str>> = Signal::global(|| None);
 /// Whether another program already has the shortcut.
 pub static TAKEN: GlobalSignal<bool> = Signal::global(|| false);
 static SHOWN: GlobalSignal<bool> = Signal::global(|| false);
@@ -63,7 +63,7 @@ pub fn use_overlay() {
 
     let mut registered = use_hook(|| CopyValue::new(None::<ShortcutHandle>));
     use_effect(move || {
-        let wanted = (enabled() && !RECORDING()).then(|| keys());
+        let wanted = (enabled() && RECORDING().is_none()).then(|| keys());
         if let Some(old) = registered.write().take() {
             old.remove();
         }

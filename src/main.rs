@@ -9,6 +9,7 @@ mod model;
 mod overlay;
 mod player;
 mod server;
+mod shortcuts;
 mod startup;
 mod tray;
 mod ui;
