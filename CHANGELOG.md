@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.8.0](https://github.com/vitorferreira9/Muteify-Desktop/compare/v0.7.1...v0.8.0) (2026-12-18)
+
+
+### Features
+
+* lay out the settings as a desktop app, with a side list of sections ([d51a773](https://github.com/vitorferreira9/Muteify-Desktop/commit/d51a773b7f9e9f28d8c2419788e9a3e486a3c2d3))
+* show the playing song on Discord, which settings can turn off ([de76c00](https://github.com/vitorferreira9/Muteify-Desktop/commit/de76c00dcd96c6c65128c107cc24c14d15ceabbd))
+
 ## [0.7.1](https://github.com/vitorferreira9/Muteify-Desktop/compare/v0.7.0...v0.7.1) (2026-12-17)
 
 
