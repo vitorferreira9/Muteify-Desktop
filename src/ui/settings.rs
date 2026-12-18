@@ -15,60 +15,137 @@ use crate::core::strings::{plural, t, tf, Language};
 use crate::core::text::{file_size, song_count};
 use crate::data::updater::{UpdateState, Updater};
 use crate::overlay::{self, Held};
+use crate::player::discord;
 use crate::startup;
+
+/// The sections, in page order: the anchor each jumps to, its title and the mark beside it in the side list.
+const SECTIONS: [(&str, &str, &str); 8] = [
+    ("set-general", "settings_general", O_LANGUAGE),
+    ("set-startup", "settings_startup", O_POWER),
+    ("set-playback", "settings_playback", O_MUSIC_NOTE),
+    ("set-games", "settings_games", O_GAMEPAD),
+    ("set-downloads", "settings_downloads", O_FOLDER),
+    ("set-updates", "settings_updates", O_SYSTEM_UPDATE),
+    ("set-privacy", "settings_privacy", O_LOCK),
+    ("set-about", "settings_about", O_INFO),
+];
+
+/// Marks in the side list the section the page is scrolled to, as the page scrolls.
+const FOLLOW: &str = r#"
+const nav = document.querySelector('.set-nav');
+const screen = nav?.closest('.screen');
+if (nav && screen && !nav.dataset.follows) {
+    nav.dataset.follows = '1';
+    const mark = () => {
+        // A jump from the side list keeps its section marked while the page glides there.
+        if (performance.now() < (window.__setJumpUntil || 0)) return;
+        const sections = [...document.querySelectorAll('.set-sec')];
+        if (!sections.length) return;
+        const line = screen.getBoundingClientRect().top + 96;
+        let current = sections[0].id;
+        for (const s of sections) if (s.getBoundingClientRect().top <= line) current = s.id;
+        if (screen.scrollTop + screen.clientHeight >= screen.scrollHeight - 4) current = sections[sections.length - 1].id;
+        for (const b of nav.querySelectorAll('button')) b.toggleAttribute('data-on', b.dataset.for === current);
+    };
+    screen.addEventListener('scroll', mark, { passive: true });
+    new ResizeObserver(mark).observe(screen);
+    mark();
+}
+"#;
+
+fn jump(id: &str) {
+    document::eval(&format!(
+        "window.__setJumpUntil = performance.now() + 900;\
+         for (const b of document.querySelectorAll('.set-nav button')) b.toggleAttribute('data-on', b.dataset.for === '{id}');\
+         document.getElementById('{id}')?.scrollIntoView({{behavior:'smooth',block:'start'}})"
+    ));
+}
 
 #[component]
 pub fn Settings() -> Element {
     let counts = use_db(|| Ok((app().library.playlists()?.len() as i64, app().library.favorites()?.len() as i64)));
     let prefs = PREFS.read();
     let (playlists, favorites) = counts();
+    let updates = Updater::automatic();
     rsx! {
-        div { class: "px col g8 narrow",
-            {screen_title(t("nav_settings"))}
-            button { class: "card", "aria-label": t("settings_edit_name"), onclick: move |_| show(Overlay::YourName),
-                Avatar { name: prefs.display_name.clone(), size: 64 }
-                span { class: "grow", style: "padding-left:4px",
-                    div { class: "title-l bold line1",
-                        if prefs.display_name.trim().is_empty() { {t("settings_set_name")} } else { "{prefs.display_name}" }
+        div { class: "settings-wrap",
+            div { class: "settings",
+                nav { class: "set-nav", "aria-label": t("nav_settings"), onmounted: move |_| { document::eval(FOLLOW); },
+                    div { class: "set-nav-title headline-s bold", {t("nav_settings")} }
+                    for (id, key, shape) in SECTIONS.into_iter().filter(|(id, ..)| updates || *id != "set-updates") {
+                        button { key: "{id}", "data-for": id, onclick: move |_| jump(id),
+                            {icon(shape, 20)}
+                            span { class: "line1", {t(key)} }
+                        }
                     }
-                    div { class: "c2", {meta(&[Some(plural("playlist_count", playlists)), Some(plural("favorite_count", favorites))])} }
                 }
-                span { class: "c2", style: "padding:12px", {icon(O_EDIT, 24)} }
-            }
-            {group_label(t("settings_general"))}
-            div { class: "group",
-                GroupRow { shape: O_LANGUAGE, title: t("settings_language"), onclick: move |_| show(Overlay::Language), {value_text(Language::from_tag(&prefs.language).label())} }
-            }
-            Startup { minimized: prefs.start_minimized }
-            {group_label(t("settings_playback"))}
-            div { class: "group",
-                GroupRow { shape: O_MUSIC_NOTE, title: t("settings_audio_source"), subtitle: t("provider_youtube_description"), {value_text("YouTube".into())} }
-                {group_divider()}
-                GroupRow {
-                    shape: O_RADIO,
-                    title: t("settings_autoplay"),
-                    subtitle: t("settings_autoplay_subtitle"),
-                    checked: prefs.autoplay,
-                    onclick: move |_| app().prefs.edit(|p| p.autoplay = !p.autoplay),
+                div { class: "set-body",
+                    div { class: "set-profile",
+                        Avatar { name: prefs.display_name.clone(), size: 72 }
+                        span { class: "grow",
+                            div { class: "headline-s xbold line1",
+                                if prefs.display_name.trim().is_empty() { {t("settings_set_name")} } else { "{prefs.display_name}" }
+                            }
+                            div { class: "body-m c2", {meta(&[Some(plural("playlist_count", playlists)), Some(plural("favorite_count", favorites))])} }
+                        }
+                        button { class: "pill secondary row g8", "aria-label": t("settings_edit_name"), onclick: move |_| show(Overlay::YourName),
+                            {icon(O_EDIT, 18)}
+                            {t("settings_edit_name")}
+                        }
+                    }
+                    Block { id: "set-general", title: t("settings_general"),
+                        GroupRow { title: t("settings_language"), onclick: move |_| show(Overlay::Language),
+                            span { class: "set-select", {Language::from_tag(&prefs.language).label()} {icon(O_EXPAND_MORE, 18)} }
+                        }
+                    }
+                    Startup { minimized: prefs.start_minimized }
+                    Block { id: "set-playback", title: t("settings_playback"),
+                        GroupRow { title: t("settings_audio_source"), subtitle: t("provider_youtube_description"), {value_text("YouTube".into())} }
+                        {group_divider()}
+                        GroupRow {
+                            title: t("settings_autoplay"),
+                            subtitle: t("settings_autoplay_subtitle"),
+                            checked: prefs.autoplay,
+                            onclick: move |_| app().prefs.edit(|p| p.autoplay = !p.autoplay),
+                        }
+                        if discord::available() {
+                            {group_divider()}
+                            GroupRow {
+                                title: t("settings_discord"),
+                                subtitle: t("settings_discord_subtitle"),
+                                checked: prefs.discord_presence,
+                                onclick: move |_| app().prefs.edit(|p| p.discord_presence = !p.discord_presence),
+                            }
+                        }
+                    }
+                    Games { on: prefs.game_overlay, shortcut: prefs.game_shortcut.clone() }
+                    Downloads { unmetered: prefs.download_wifi_only }
+                    if updates { Updates { auto: prefs.auto_update } }
+                    Block { id: "set-privacy", title: t("settings_privacy"),
+                        GroupRow { title: t("settings_local_title"), subtitle: t("settings_local_subtitle") }
+                    }
+                    Block { id: "set-about", title: t("settings_about"),
+                        GroupRow { title: t("settings_version"), {value_text(VERSION.into())} }
+                        {group_divider()}
+                        GroupRow { title: t("settings_source_code"), subtitle: "github.com/{REPOSITORY}", onclick: move |_| open_outside(REPOSITORY_URL),
+                            span { class: "c3", {icon(O_OPEN_IN_NEW, 18)} }
+                        }
+                        {group_divider()}
+                        GroupRow { title: t("settings_typography"), subtitle: "Plus Jakarta Sans · SIL OFL 1.1" }
+                    }
                 }
             }
-            Games { on: prefs.game_overlay, shortcut: prefs.game_shortcut.clone() }
-            Downloads { unmetered: prefs.download_wifi_only }
-            if Updater::automatic() { Updates { auto: prefs.auto_update } }
-            {group_label(t("settings_privacy"))}
-            div { class: "group",
-                GroupRow { shape: O_LOCK, title: t("settings_local_title"), subtitle: t("settings_local_subtitle") }
-            }
-            {group_label(t("settings_about"))}
-            div { class: "group",
-                GroupRow { shape: O_INFO, title: t("settings_version"), {value_text(VERSION.into())} }
-                {group_divider()}
-                GroupRow { shape: O_CODE, title: t("settings_source_code"), subtitle: "github.com/{REPOSITORY}", onclick: move |_| open_outside(REPOSITORY_URL),
-                    span { class: "c3", {icon(O_OPEN_IN_NEW, 18)} }
-                }
-                {group_divider()}
-                GroupRow { shape: O_TEXT_FIELDS, title: t("settings_typography"), subtitle: "Plus Jakarta Sans · SIL OFL 1.1" }
-            }
+        }
+    }
+}
+
+/// One section of the page: a heading and its rows, which the side list jumps to.
+#[component]
+fn Block(id: &'static str, title: String, children: Element) -> Element {
+    rsx! {
+        section { id, class: "set-sec",
+            h2 { class: "set-h", "{title}" }
+            div { class: "set-list", {children} }
         }
     }
 }
@@ -84,13 +161,11 @@ fn Startup(minimized: bool) -> Element {
         on.set(startup::enabled());
     };
     rsx! {
-        {group_label(t("settings_startup"))}
-        div { class: "group",
-            GroupRow { shape: O_POWER, title: t("settings_start_with_windows"), subtitle: t("settings_start_with_windows_subtitle"), checked: on(), onclick: toggle }
+        Block { id: "set-startup", title: t("settings_startup"),
+            GroupRow { title: t("settings_start_with_windows"), subtitle: t("settings_start_with_windows_subtitle"), checked: on(), onclick: toggle }
             if on() {
                 {group_divider()}
                 GroupRow {
-                    shape: O_MINIMIZE,
                     title: t("settings_start_minimized"),
                     subtitle: t("settings_start_minimized_subtitle"),
                     checked: minimized,
@@ -128,10 +203,8 @@ fn Games(on: bool, shortcut: String) -> Element {
         _ => "game_shortcut_subtitle",
     };
     rsx! {
-        {group_label(t("settings_games"))}
-        div { class: "group",
+        Block { id: "set-games", title: t("settings_games"),
             GroupRow {
-                shape: O_GAMEPAD,
                 title: t("game_overlay"),
                 subtitle: t("game_overlay_subtitle"),
                 checked: on,
@@ -142,7 +215,6 @@ fn Games(on: bool, shortcut: String) -> Element {
                 onclick: move |_| *RECORDING.write() = true,
                 onkeydown: record,
                 onblur: move |_| *RECORDING.write() = false,
-                span { class: "disc", {icon(O_KEYBOARD, 20)} }
                 span { class: "grow",
                     div { class: "title-s", {t("game_shortcut")} }
                     div { class: if taken { "body-s err" } else { "body-s c2" }, {t(hint)} }
@@ -201,9 +273,8 @@ fn Downloads(unmetered: bool) -> Element {
     // At least a sliver, so a few MB still show as something.
     let share = if storage.bytes > 0 { share.max(1.5) } else { 0.0 };
     rsx! {
-        {group_label(t("settings_downloads"))}
-        div { class: "group",
-            div { class: "col g8", style: "padding:16px",
+        Block { id: "set-downloads", title: t("settings_downloads"),
+            div { class: "col g8 set-storage",
                 div { class: "row g8", style: "align-items:baseline",
                     span { class: "headline-s xbold lime", {file_size(storage.bytes)} }
                     span { class: "body-s c2", {t("settings_download_used")} }
@@ -214,20 +285,19 @@ fn Downloads(unmetered: bool) -> Element {
             for (id, name, songs, bytes) in storage.playlists {
                 Fragment { key: "{id}",
                     {group_divider()}
-                    GroupRow { shape: O_QUEUE_MUSIC, title: name, subtitle: song_count(songs), {value_text(file_size(bytes))} }
+                    GroupRow { title: name, subtitle: song_count(songs), {value_text(file_size(bytes))} }
                 }
             }
             {group_divider()}
-            GroupRow { shape: O_FOLDER, title: t("settings_download_folder"), subtitle: folder, onclick: (!moving()).then_some(EventHandler::new(choose)),
-                if moving() { {spinner(20)} }
+            GroupRow { title: t("settings_download_folder"), subtitle: folder, onclick: (!moving()).then_some(EventHandler::new(choose)),
+                if moving() { {spinner(20)} } else { span { class: "set-btn", {t("settings_download_folder_change")} } }
             }
             if custom && !moving() {
                 {group_divider()}
-                GroupRow { shape: O_REFRESH, title: t("settings_download_folder_reset"), onclick: move |_| place(None) }
+                GroupRow { title: t("settings_download_folder_reset"), onclick: move |_| place(None), span { class: "set-btn", {t("settings_download_folder_reset_action")} } }
             }
             {group_divider()}
             GroupRow {
-                shape: O_WIFI,
                 title: t("settings_download_wifi"),
                 subtitle: t("settings_download_wifi_subtitle"),
                 checked: unmetered,
@@ -238,7 +308,7 @@ fn Downloads(unmetered: bool) -> Element {
             }
             if storage.songs > 0 {
                 {group_divider()}
-                GroupRow { shape: O_DELETE_OUTLINE, title: t("settings_download_clear"), onclick: move |_| show(Overlay::ClearDownloads) }
+                GroupRow { title: t("settings_download_clear"), onclick: move |_| show(Overlay::ClearDownloads), span { class: "set-btn danger", {t("settings_download_clear_action")} } }
             }
         }
     }
@@ -268,18 +338,16 @@ fn Updates(auto: bool) -> Element {
     let install = ready.is_some();
     let act = EventHandler::new(move |()| if install { super::install_update() } else { app().updater.check(true) });
     rsx! {
-        {group_label(t("settings_updates"))}
-        div { class: "group",
+        Block { id: "set-updates", title: t("settings_updates"),
             GroupRow {
-                shape: O_AUTORENEW,
                 title: t("settings_auto_update"),
                 subtitle: t("settings_auto_update_subtitle"),
                 checked: auto,
                 onclick: move |_| app().prefs.edit(|p| p.auto_update = !p.auto_update),
             }
             {group_divider()}
-            GroupRow { shape: O_SYSTEM_UPDATE, title, subtitle: status, highlight: install, onclick: (!busy).then_some(act),
-                if busy { {spinner(20)} }
+            GroupRow { title: status, onclick: (!busy).then_some(act),
+                if busy { {spinner(20)} } else { span { class: if install { "set-btn primary" } else { "set-btn" }, "{title}" } }
             }
         }
     }

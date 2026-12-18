@@ -319,6 +319,41 @@ button.group-row:hover:not(:disabled) { background: rgba(255,255,255,.04); }
 .switch::after { content: ""; position: absolute; left: 6px; top: 6px; width: 16px; height: 16px; border-radius: 50%; background: var(--text3); transition: all .2s; }
 .switch.on { background: var(--lime); border-color: var(--lime); }
 .switch.on::after { left: 22px; top: 2px; width: 24px; height: 24px; background: var(--bg); }
+/* Settings: a side list of sections beside flat rows, as desktop apps lay them out. */
+.settings-wrap { container-type: inline-size; }
+.settings { display: grid; grid-template-columns: 220px minmax(0, 720px); gap: 48px; justify-content: center; padding: 32px var(--screen) 64px; }
+.set-nav { position: sticky; top: 24px; align-self: start; display: flex; flex-direction: column; gap: 2px; }
+.set-nav-title { padding: 0 12px 16px; }
+.set-nav button { display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 12px; border-radius: 6px; color: var(--text2); font-size: 14px; font-weight: 600; text-align: left; transition: background-color .12s, color .12s; }
+.set-nav button:hover { background: var(--surface-high); color: var(--text); }
+.set-nav button[data-on] { background: var(--surface-high); color: var(--text); box-shadow: inset 3px 0 0 var(--lime); }
+.set-nav button[data-on] svg { color: var(--lime); }
+.set-body { display: flex; flex-direction: column; gap: 40px; min-width: 0; }
+.set-profile { display: flex; align-items: center; gap: 20px; padding-bottom: 32px; border-bottom: 1px solid var(--outline); }
+.set-profile .pill { height: 36px; padding: 0 16px; flex: none; }
+.set-sec { scroll-margin-top: 24px; }
+.set-h { font-size: 18px; line-height: 24px; font-weight: 700; padding-bottom: 8px; }
+.set-list .group-row { padding: 14px 0; gap: 24px; border-radius: 0; }
+.set-list button.group-row:hover:not(:disabled) { background: none; }
+.set-list button.group-row:hover .set-btn, .set-list button.group-row:hover .set-select { background: var(--surface-highest); }
+.set-list .group-row .title-s { font-weight: 500; }
+.set-list .group-row .body-s { font-size: 13px; line-height: 18px; margin-top: 2px; max-width: 520px; }
+.set-list .group-divider { margin-left: 0; background: var(--outline-half); }
+.set-list .switch { width: 40px; height: 22px; border-width: 1.5px; border-radius: 11px; }
+.set-list .switch::after { left: 3px; top: 3px; width: 13px; height: 13px; }
+.set-list .switch.on::after { left: 20px; top: 2px; width: 15px; height: 15px; }
+.set-list button.group-row:focus-visible { outline: 2px solid var(--lime); outline-offset: 2px; border-radius: 4px; }
+.set-btn, .set-select { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 14px; border-radius: 6px; background: var(--surface-high); font-size: 13px; font-weight: 600; white-space: nowrap; flex: none; transition: background-color .12s; }
+.set-select { min-width: 180px; justify-content: space-between; color: var(--text); }
+.set-btn.primary { background: var(--lime); color: var(--on-lime); }
+.set-list button.group-row:hover .set-btn.primary { background: var(--lime); filter: brightness(1.1); }
+.set-btn.danger { color: var(--error); }
+.set-storage { padding: 8px 0 16px; }
+@container (max-width: 760px) {
+  .settings { grid-template-columns: minmax(0, 1fr); gap: 24px; padding-top: 24px; }
+  .set-nav { display: none; }
+}
+
 .card { display: flex; align-items: center; gap: 12px; width: 100%; padding: 16px; border-radius: 12px; background: var(--surface-high); text-align: left; }
 .top-result { max-width: 520px; padding: 20px; }
 button.card:hover:not(:disabled), .card.tap:hover { background: var(--surface-highest); }
