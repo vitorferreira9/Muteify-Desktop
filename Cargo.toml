@@ -27,7 +27,7 @@ global-hotkey = "0.7"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
 log = "0.4"
 open = "5"
-qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+qrcode = { version = "0.15", default-features = false, features = ["svg"] }
 rand = "0.10"
 raw-window-handle = "0.6"
 regex = "1"
