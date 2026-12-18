@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0](https://github.com/vitorferreira9/Muteify-Desktop/compare/v0.8.0...v0.9.0) (2026-12-18)
+
+
+### Features
+
+* control the player from any program with shortcuts the user can change ([6f09c2b](https://github.com/vitorferreira9/Muteify-Desktop/commit/6f09c2ba7c1bfa713a21041b941c76a7b2ddf7ce))
+
 ## [0.8.0](https://github.com/vitorferreira9/Muteify-Desktop/compare/v0.7.1...v0.8.0) (2026-12-18)
 
 
