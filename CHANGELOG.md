@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.11.0](https://github.com/vitorferreira9/Muteify-Desktop/compare/v0.10.0...v0.11.0) (2026-12-21)
+
+
+### Features
+
+* change the volume evenly, down to much quieter levels, and with the mouse wheel ([5d2c1d2](https://github.com/vitorferreira9/Muteify-Desktop/commit/5d2c1d285779803a7c70bf2e599f401b9592e72a))
+* start a jam, where friends hear the same songs at the same time ([5d2c1d2](https://github.com/vitorferreira9/Muteify-Desktop/commit/5d2c1d285779803a7c70bf2e599f401b9592e72a))
+
+
+### Bug Fixes
+
+* bring back the last volume, not full volume, when unmuting after dragging to zero ([5d2c1d2](https://github.com/vitorferreira9/Muteify-Desktop/commit/5d2c1d285779803a7c70bf2e599f401b9592e72a))
+
 ## [0.10.0](https://github.com/vitorferreira9/Muteify-Desktop/compare/v0.9.0...v0.10.0) (2026-12-18)
 
 
