@@ -152,6 +152,8 @@ pub struct PlaybackState {
     /// Sleep timer: when to pause, in Unix milliseconds.
     pub sleep_at: Option<i64>,
     pub sleep_at_end: bool,
+    /// Grows when something was asked that only the host of the jam can do.
+    pub refused: u64,
 }
 
 impl PlaybackState {

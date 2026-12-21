@@ -6,6 +6,7 @@ mod game;
 mod home;
 mod icons;
 mod importer;
+mod jam;
 mod kit;
 mod library;
 mod overlays;
@@ -37,6 +38,7 @@ use crate::core::info::{NAME, VERSION};
 use crate::core::rt;
 use crate::data::updater::UpdateState;
 use crate::data::{explore, share, youtube};
+use crate::jam::wire;
 use crate::model::ShelfId;
 use crate::player::controller::Event as PlayerEvent;
 use crate::player::media::Media;
@@ -50,6 +52,7 @@ const STYLE: &str = include_str!("../../assets/style.css");
 const GESTURES: &str = include_str!("../../assets/app.js");
 const WINDOW: &str = include_str!("../../assets/window.js");
 const PLAYER: &str = include_str!("../../assets/player.js");
+const YOUTUBE: &str = include_str!("../../assets/youtube.js");
 
 /// Window size in logical pixels, to open with the same one next time.
 static SIZE: Mutex<Option<(f64, f64)>> = Mutex::new(None);
@@ -66,6 +69,7 @@ pub fn leave() -> ! {
         p.maximized = MAXIMIZED.load(Ordering::Relaxed);
     });
     app().player.save();
+    app().jam.close();
     tray::remove();
     app().updater.install_on_exit();
     std::process::exit(0)
@@ -107,6 +111,7 @@ pub fn Root() -> Element {
     use_publish(|| app().prefs.watch(), &PREFS);
     use_publish(|| app().updater.watch(), &UPDATE);
     use_publish(|| app().sync.watch(), &SYNC);
+    use_publish(|| app().jam.watch(), &JAM);
     use_publish(|| app().matching.active(), &MATCHING);
     use_publish(|| app().db.watch(), &REVISION);
     use_future(|| async {
@@ -129,6 +134,9 @@ pub fn Root() -> Element {
     use_hook(|| {
         if let Err(e) = identify_to_youtube() {
             log::warn!("YouTube may refuse songs: {e}");
+        }
+        if let Err(e) = refine_youtube_volume() {
+            log::warn!("low volumes of YouTube songs are less fine: {e}");
         }
     });
     // Runs after the first drawing, so the window opens with something in it.
@@ -173,7 +181,7 @@ fn use_player() {
         let Some(mut commands) = app().commands.lock().unwrap().take() else { return };
         let mut bridge = document::eval(PLAYER);
         let _ = bridge.send(&app().server);
-        app().player.set_volume(app().prefs.get().volume);
+        app().player.set_volume(app().prefs.get().volume_level);
         loop {
             tokio::select! {
                 command = commands.recv() => match command {
@@ -221,6 +229,14 @@ fn identify_to_youtube() -> windows::core::Result<()> {
         let mut token = 0;
         view.add_WebResourceRequested(&handler, &mut token)
     }
+}
+
+/// Puts `youtube.js` in the frame of YouTube's player, for volumes lower than it has.
+fn refine_youtube_volume() -> windows::core::Result<()> {
+    use dioxus::desktop::wry::WebViewExtWindows;
+    use webview2_com::AddScriptToExecuteOnDocumentCreatedCompletedHandler;
+    let done = AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(|result, _| result));
+    unsafe { window().webview.controller().CoreWebView2()?.AddScriptToExecuteOnDocumentCreated(&windows::core::HSTRING::from(YOUTUBE), &done) }
 }
 
 /// Asks WebView2 to use less memory while nobody sees the page; the music keeps playing.
@@ -478,7 +494,7 @@ fn on_gesture(gesture: Gesture, mut offer: Signal<Option<importer::Offer>>) {
 /// Opens what a `muteify://` link names. An empty one only brings the app to the front.
 fn follow(link: &str) {
     let link = link.trim();
-    if share::find_code(link).is_some() {
+    if share::find_code(link).is_some() || wire::find_invite(link).is_some() {
         return importer::receive(link.to_string());
     }
     let Some(target) = link.strip_prefix("muteify://open/") else {
@@ -526,6 +542,7 @@ fn Shell() -> Element {
         }
     });
     player::use_lyrics();
+    jam::use_notices();
     let nav = NAV.read();
     let top = nav.top();
     let playing = PLAYBACK.read().current().is_some();

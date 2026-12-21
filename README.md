@@ -77,6 +77,12 @@ with a share code.
 - An imported playlist you did not change shares a short code of its Spotify or YouTube
   source, so the other copy keeps syncing.
 
+**Jams: listen together**
+- Start a jam with a playlist and send the invite; up to 16 people hear the same songs at the
+  same time, each on their own computer. Guests can add songs to the queue.
+- Computers connect straight to each other, encrypted, so guests can see the host's IP address.
+  Public relays of [iroh](https://www.iroh.computer) help them connect, only during a jam.
+
 **Library**
 - Playlists keep their source order and duplicates; albums and liked songs are collected
   as you import and play.
@@ -197,7 +203,7 @@ For the details, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Building from source
 
-Requirements: Windows 10 or 11, and [Rust](https://rustup.rs) 1.85 or newer with the MSVC
+Requirements: Windows 10 or 11, and [Rust](https://rustup.rs) 1.91 or newer with the MSVC
 toolchain, [CMake](https://cmake.org) and [LLVM](https://releases.llvm.org), whose `libclang` is
 found through `LIBCLANG_PATH` when it is not in the `PATH`.
 

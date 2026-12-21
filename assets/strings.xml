@@ -554,4 +554,42 @@
     <string name="cover_remove">Remove image</string>
     <string name="cover_error">Couldn\'t use this image. Try a JPEG, PNG, WebP or GIF file.</string>
     <string name="cover_files">Images</string>
+
+    <!-- Jam -->
+    <string name="jam">Jam</string>
+    <string name="jam_about">Listen to the same songs at the same time, each of you on your own computer.</string>
+    <string name="jam_new">Start a jam</string>
+    <string name="jam_choose">Choose what to play</string>
+    <string name="jam_start">Start jam</string>
+    <string name="jam_start_with">Start a jam with it</string>
+    <string name="jam_keep_queue">What is playing now</string>
+    <string name="jam_nothing">You need a playlist with songs first.</string>
+    <string name="jam_or_join">Got an invite?</string>
+    <string name="jam_invite_hint">Paste the invite</string>
+    <string name="jam_join">Join</string>
+    <string name="jam_starting">Starting the jam…</string>
+    <string name="jam_joining">Joining the jam…</string>
+    <string name="jam_reconnecting">Reconnecting…</string>
+    <string name="jam_invite">Copy invite</string>
+    <string name="jam_how">Send the invite to your friends: with it copied, they open Muteify and join.</string>
+    <string name="jam_privacy">Who joins connects straight to your computer and can see its internet address. Invite only people you know.</string>
+    <string name="jam_message">Join my jam on Muteify! Copy this message and open the app: %1$s</string>
+    <string name="jam_people">In the jam</string>
+    <string name="jam_host">Host</string>
+    <string name="jam_guest_how">%1$s chooses what plays. The songs you add to the queue play for everyone.</string>
+    <string name="jam_end">End jam</string>
+    <string name="jam_leave">Leave jam</string>
+    <string name="jam_someone">Someone</string>
+    <string name="jam_in_with">Jam · %1$s people</string>
+    <string name="jam_someone_joined">%1$s joined the jam</string>
+    <string name="jam_someone_left">%1$s left the jam</string>
+    <string name="jam_only_host">Only the host of the jam can do that</string>
+    <string name="jam_copied">You copied an invite to a jam</string>
+    <string name="jam_copied_question">Do you want to join?</string>
+    <string name="jam_error_start">Could not start the jam. Check your connection.</string>
+    <string name="jam_error_join">Could not reach the jam. It may be over.</string>
+    <string name="jam_error_invite">This invite is not valid.</string>
+    <string name="jam_full">This jam is full.</string>
+    <string name="jam_over">The jam is over.</string>
+    <string name="jam_lost">The connection to the jam was lost.</string>
 </resources>

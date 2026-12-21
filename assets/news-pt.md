@@ -3,6 +3,14 @@
 O que cada versão trouxe, para a janela de novidades. Uma versão que falta aqui aparece como no
 CHANGELOG.md, em inglês. Escreva a próxima antes de lançar; ela só aparece quando sair.
 
+## 0.11.0
+
+### Features
+
+* Jam: escolha uma playlist, chame os amigos com um convite e ouçam a mesma música ao mesmo tempo, cada um no seu computador
+* O volume muda por igual do começo ao fim do controle e chega bem mais baixo, para fones altos
+* Mude o volume com a roda do mouse em cima do controle, vendo a porcentagem
+
 ## 0.10.0
 
 ### Features

@@ -74,16 +74,12 @@ pub fn use_shortcuts() {
 
 pub fn perform(action: Action) {
     let player = &app().player;
-    let louder = |by: f64| {
-        let percent = (app().prefs.get().volume * 100.0).round();
-        player.set_volume((percent + by) / 100.0);
-    };
     match action {
         Action::Play => player.toggle(),
         Action::Next => player.next(),
         Action::Previous => player.previous(true),
-        Action::VolumeUp => louder(VOLUME_STEP),
-        Action::VolumeDown => louder(-VOLUME_STEP),
+        Action::VolumeUp => player::change_volume(VOLUME_STEP),
+        Action::VolumeDown => player::change_volume(-VOLUME_STEP),
         Action::Mute => player::toggle_mute(),
         Action::Like => player::toggle_like(),
         Action::Shuffle => player.cycle_shuffle(),

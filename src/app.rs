@@ -16,6 +16,7 @@ use crate::data::matching::Matching;
 use crate::data::radio::Radio;
 use crate::data::sync::Sync;
 use crate::data::updater::Updater;
+use crate::jam::Jam;
 use crate::player::controller::{Command, Player};
 use crate::server;
 
@@ -32,6 +33,7 @@ pub struct App {
     pub details: Arc<Details>,
     pub downloads: Arc<Downloads>,
     pub player: Arc<Player>,
+    pub jam: Arc<Jam>,
     pub updater: Arc<Updater>,
     /// Address of the local server, secret included.
     pub server: String,
@@ -73,6 +75,7 @@ pub fn build(links: mpsc::UnboundedReceiver<String>, link: Option<String>) -> an
         lyrics: LyricsStore::new(dir.join("lyrics")),
         explore: Explore::new(library.clone(), dir.join("genre-covers.json")),
         details: Details::new(library.clone()),
+        jam: Jam::new(player.clone(), matching.clone(), prefs.clone()),
         updater: Updater::new(prefs.clone(), dir.join("updates")),
         db,
         prefs,

@@ -12,6 +12,7 @@ use crate::core::{rt, user_message};
 use crate::data::lyrics::Lyrics;
 use crate::data::sync::SyncStatus;
 use crate::data::updater::UpdateState;
+use crate::jam;
 use crate::model::{Folder, PlaylistSummary, RemoteSong, Track};
 use crate::player::controller::Progress;
 use crate::player::outputs::AudioOutput;
@@ -27,6 +28,8 @@ pub static SYNC: GlobalSignal<HashMap<i64, SyncStatus>> = Signal::global(|| app(
 /// Playlists whose songs are being looked up now.
 pub static MATCHING: GlobalSignal<HashSet<i64>> = Signal::global(|| app().matching.active().borrow().clone());
 pub static OUTPUTS: GlobalSignal<Vec<AudioOutput>> = Signal::global(Vec::new);
+/// The jam this app is in, if any.
+pub static JAM: GlobalSignal<jam::State> = Signal::global(|| app().jam.watch().borrow().clone());
 /// Grows with every change to the library.
 pub static REVISION: GlobalSignal<u64> = Signal::global(|| *app().db.watch().borrow());
 /// Grows while songs download.
@@ -394,6 +397,10 @@ pub enum Overlay {
     YourName,
     Sleep,
     Devices,
+    /// The jam: starting one, joining one, or who is in it.
+    Jam,
+    /// Which playlist a new jam plays.
+    StartJam,
     /// What each version of the app brought.
     News,
     /// The Whisper models, which write down what was said.

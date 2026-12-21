@@ -5,6 +5,7 @@ mod app;
 mod core;
 mod data;
 mod instance;
+mod jam;
 mod model;
 mod overlay;
 mod player;

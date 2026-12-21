@@ -171,8 +171,10 @@ svg { display: block; fill: currentColor; flex: none; }
 .center-bar { display: flex; flex-direction: column; align-items: center; gap: 2px; max-width: 722px; width: 100%; justify-self: center; }
 .controls { display: flex; align-items: center; gap: 8px; }
 .extras { display: flex; align-items: center; justify-content: flex-end; gap: 2px; min-width: 0; }
-.volume { display: flex; align-items: center; width: 136px; flex: 0 1 136px; min-width: 90px; }
-.volume .seek { flex: 1; }
+.volume { display: flex; align-items: center; width: 164px; flex: 0 1 164px; min-width: 90px; }
+.volume .seek { flex: 1; position: relative; }
+.volume-now { position: absolute; bottom: 100%; left: calc(6px + var(--f) * (100% - 12px)); transform: translateX(-50%); padding: 2px 6px; border-radius: 4px; background: #282828; color: var(--text); font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; pointer-events: none; opacity: 0; }
+.volume:hover .volume-now, .volume input:focus-visible + .volume-now { opacity: 1; }
 .seek-row { display: flex; align-items: center; gap: 8px; width: 100%; }
 .seek-row .seek { flex: 1; }
 .time { font-size: 12px; line-height: 16px; color: var(--text2); min-width: 40px; text-align: right; font-variant-numeric: tabular-nums; flex: none; }
@@ -513,6 +515,8 @@ button.card:hover:not(:disabled), .card.tap:hover { background: var(--surface-hi
 .out-disc.on { background: rgba(198,242,78,.12); color: var(--lime); }
 .qr { width: 240px; height: 240px; border-radius: 16px; background: #fff; padding: 12px; align-self: center; }
 .qr svg { width: 100%; height: 100%; }
+.jam { width: 100%; align-items: stretch; }
+.jam-people { max-height: 240px; }
 .code { width: 100%; border-radius: 12px; padding: 8px 12px; font-family: Consolas, monospace; user-select: text; }
 .prompt { position: fixed; right: 16px; bottom: 96px; width: 400px; border-radius: 14px; background: #23261f; box-shadow: 0 12px 40px #000; display: flex; align-items: center; gap: 12px; padding: 12px 8px 12px 16px; z-index: 9; animation: fade .3s; }
 .toast { position: fixed; left: 50%; bottom: 100px; transform: translateX(-50%); background: var(--lime-soft); color: var(--bg); font-weight: 600; border-radius: 8px; padding: 12px 20px; z-index: 40; animation: fade .2s; max-width: calc(100% - 48px); box-shadow: 0 6px 24px #000; }

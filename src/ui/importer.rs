@@ -12,6 +12,7 @@ use crate::core::text::{duration, song_count, total_duration};
 use crate::core::{info::NAME, rt, user_message};
 use crate::data::links::{self, ImportLink, SpotifyKind};
 use crate::data::share;
+use crate::jam::wire;
 use crate::model::{ImportedPlaylist, Provider};
 
 const NAME_MAX: usize = 80;
@@ -44,6 +45,9 @@ pub fn link_in(text: &str) -> Option<String> {
 
 /// Opens Import on a link that came from outside.
 pub fn receive(link: String) {
+    if let Some(invite) = wire::find_invite(&link) {
+        return super::jam::join(invite);
+    }
     *PENDING_LINK.write() = Some(link);
     close();
     open(Route::Root(Tab::Import));
@@ -69,21 +73,24 @@ pub struct Offer {
 /// The offer for what is in the clipboard; None when it is nothing to import or was offered
 /// already.
 pub fn offer() -> Option<Offer> {
-    let link = link_in(&copied_text()?)?;
+    let text = copied_text()?;
+    let invite = wire::find_invite(&text).map(str::to_string);
+    let link = invite.clone().or_else(|| link_in(&text))?;
     if link == *IGNORED.lock().unwrap() {
         return None;
     }
-    let parsed = links::parse(&link).ok()?;
+    let parsed = if invite.is_none() { Some(links::parse(&link).ok()?) } else { None };
     if app().prefs.get().last_link.as_ref() == Some(&link) {
         return None;
     }
     app().prefs.edit(|p| p.last_link = Some(link.clone()));
     let title = match &parsed {
-        ImportLink::Spotify { kind: SpotifyKind::Album, .. } => "copied_album",
-        ImportLink::Spotify { kind: SpotifyKind::Track, .. } | ImportLink::YouTubeVideo { .. } => "copied_song",
+        None => "jam_copied",
+        Some(ImportLink::Spotify { kind: SpotifyKind::Album, .. }) => "copied_album",
+        Some(ImportLink::Spotify { kind: SpotifyKind::Track, .. } | ImportLink::YouTubeVideo { .. }) => "copied_song",
         _ => "copied_playlist",
     };
-    Some(Offer { link, title, provider: provider_of(&parsed) })
+    Some(Offer { link, title, provider: parsed.as_ref().and_then(provider_of) })
 }
 
 #[component]
@@ -97,14 +104,15 @@ pub fn CopiedPrompt(offer: Signal<Option<Offer>>) -> Element {
     });
     let hidden = *NAV.read().current() == Route::Root(Tab::Import);
     let Some(current) = offer().filter(|_| !hidden) else { return rsx! {} };
+    let invite = wire::find_invite(&current.link).is_some();
     rsx! {
         div { class: "prompt", role: "status",
             {logo(current.provider, 32)}
             div { class: "grow",
                 div { class: "title-s bold", {t(current.title)} }
-                div { class: "body-s c2", {t("copied_question")} }
+                div { class: "body-s c2", {t(if invite { "jam_copied_question" } else { "copied_question" })} }
             }
-            TextBtn { label: t("action_import"),
+            TextBtn { label: t(if invite { "jam_join" } else { "action_import" }),
                 onclick: move |_| {
                     offer.set(None);
                     receive(current.link.clone());
@@ -127,6 +135,9 @@ pub fn Import() -> Element {
     let mut preview = use_signal(|| None::<ImportedPlaylist>);
     let mut job = use_signal(|| None::<dioxus::core::Task>);
     let load = use_callback(move |()| {
+        if let Some(invite) = wire::find_invite(&link.peek()) {
+            return super::jam::join(invite);
+        }
         let parsed = match links::parse(&link.peek()) {
             Ok(parsed) => parsed,
             Err(e) => return error.set(Some(user_message(&e, &t("error_link_invalid")))),

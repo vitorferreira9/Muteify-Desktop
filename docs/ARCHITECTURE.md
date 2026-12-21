@@ -15,6 +15,7 @@ project builds on its own.
 | rusqlite (bundled SQLite) | The library |
 | reqwest with the Windows TLS stack | Every request |
 | axum | The local server the window reads from |
+| iroh | Jams: direct connections between computers |
 | souvlaki | Windows' media controls |
 | cargo-packager with the WiX Toolset | The installer, an MSI |
 
@@ -34,6 +35,7 @@ src/
 ├── tray.rs          the icon next to the clock, its menu and notice
 ├── shortcuts.rs     the player's shortcuts: their actions, first keys and the user's
 ├── overlay.rs       the window of the overlay for games, and its shortcut
+├── jam/             jams: the connections, the messages, following the host
 ├── core/            no knowledge of any screen or service
 │   ├── db.rs        SQLite connection and change notifications; schema.sql
 │   ├── http.rs      the shared HTTP client
@@ -132,6 +134,23 @@ each start, so other programs and web pages cannot use it. It serves:
 - the audio of offline songs, with byte ranges for seeking;
 - covers kept on disk, the font and the logo.
 
+## Jams
+
+Friends hear the same songs at the same time. No sound travels: each app plays the song from
+YouTube, and the host sends only what plays and where it is.
+
+- **Connection** (`jam/mod.rs`). Guests connect to the host's computer through iroh, encrypted.
+  The project runs no server, but iroh's public relays and DNS, run by n0, help both computers
+  find each other and carry the messages when no direct way opens. They are free, limited in
+  rate and come with no guarantee. The app contacts them only during a jam.
+- **Invite** (`jam/wire.rs`). `MTFJ` and the host's public key, made for that jam alone.
+- **Clock** (`jam/follow.rs`). Pings tell how far apart both clocks are; the quickest answer
+  wins. The guest then knows where the host is now, however long the message took.
+- **Corrections.** Over 700 ms apart the guest jumps; under it, it plays 5 or 10% faster or
+  slower until both are within 20 ms.
+- What comes from another computer is checked: lengths, video ids, and covers only from
+  public https addresses.
+
 ## Player
 
 - `controller.rs` holds the queue and the state. It sends `Command`s to `assets/player.js`
@@ -145,8 +164,13 @@ each start, so other programs and web pages cannot use it. It serves:
   `Referer` header, and refuses most songs without it. WebView2 sends none from a local page,
   so `identify_to_youtube` (`ui/mod.rs`) adds it to the requests for
   `youtube.com/embed/`.
+- **Volume.** The control is a level; the sound's gain is its cube (`loudness` in `prefs.rs`),
+  so equal steps sound equal. YouTube only takes whole percents, so `youtube.js`, put in its
+  frame, applies the fraction that is missing.
 - `queue.rs` has the rules of the queue (insert, reorder, shuffle, Smart Shuffle, repeat) as
   plain values, tested on their own.
+- As a guest of a jam the player only does what `jam` says (`follow` and the like); what the
+  user asks is refused, except pausing here and adding to the queue.
 - The queue is saved, and comes back paused at the same second.
 
 ## Importing by link

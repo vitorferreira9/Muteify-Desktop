@@ -12,7 +12,13 @@ let player, ready = false, wanted = null, token = 0, fresh = false;
 const tell = (message) => parent.postMessage({ muteify: true, ...message, token }, "*");
 
 function run(c) {
-  if (c.op === "volume") return player.setVolume(Math.round(c.value * 100));
+  if (c.op === "volume") {
+    // YouTube drops what is not a whole percent; `youtube.js`, in its frame, makes up for it.
+    const percent = Math.ceil(c.value * 100);
+    player.setVolume(percent);
+    player.getIframe().contentWindow.postMessage({ muteifyFine: percent ? c.value * 100 / percent : 1 }, "https://www.youtube.com");
+    return;
+  }
   if (c.op === "video") {
     token = c.token;
     fresh = true;
@@ -23,6 +29,7 @@ function run(c) {
   if (c.op === "pause") player.pauseVideo();
   if (c.op === "stop") player.stopVideo();
   if (c.op === "seek") player.seekTo(c.to, true);
+  if (c.op === "rate") player.setPlaybackRate(c.value);
 }
 
 const pending = [];
@@ -43,6 +50,8 @@ function onYouTubeIframeAPIReady() {
         if (data === 1 || data === 3) fresh = false;
         const event = { 0: "ended", 1: "playing", 2: "paused", 3: "buffering" }[data];
         if (event) tell({ event });
+        // Exactly where it paused: a jam goes on from there.
+        if (data === 2) tell({ event: "time", at: player.getCurrentTime() || 0, duration: player.getDuration() || 0 });
       },
       onError({ data }) { tell({ event: "error", code: data }); },
     },

@@ -14,7 +14,7 @@ Bugs of the phone app go to [Muteify for Android](https://github.com/vitorferrei
 
 ## Development setup
 
-1. Install [Rust](https://rustup.rs) 1.85 or newer. On Windows, rustup offers to install the
+1. Install [Rust](https://rustup.rs) 1.91 or newer. On Windows, rustup offers to install the
    Visual Studio C++ build tools it needs. Install [CMake](https://cmake.org) and
    [LLVM](https://releases.llvm.org) too, which compile Whisper.
 2. Clone the repository and run the tests and the app:

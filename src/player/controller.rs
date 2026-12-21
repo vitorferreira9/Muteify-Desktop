@@ -12,7 +12,7 @@ use std::time::Duration;
 use tokio::sync::{mpsc, watch};
 
 use super::queue::{self, Origin, PlaybackState, QueueItem, Repeat, Shuffle, Status};
-use crate::core::prefs::PrefsStore;
+use crate::core::prefs::{loudness, PrefsStore};
 use crate::core::rt::{self, Job};
 use crate::core::{now_ms, strings::tf};
 use crate::data::downloads::Downloads;
@@ -53,7 +53,10 @@ pub enum Command {
     Stop,
     /// Throw the YouTube player away and build a new one.
     Rebuild,
+    /// The gain of the sound, from 0 to 1.
     Volume { value: f64 },
+    /// How fast the song plays; 1 is as it was recorded.
+    Rate { value: f64 },
 }
 
 /// What `player.js` reports about the song named by `token`.
@@ -96,8 +99,29 @@ struct Saved {
     repeat: Repeat,
 }
 
+/// While the player follows the host of a jam.
+struct Guest {
+    /// The listener's own session, to give back when the jam is over.
+    own: Option<Saved>,
+    /// Paused here, though the jam goes on.
+    away: bool,
+    /// Where the songs this listener adds to the queue go.
+    wishes: mpsc::UnboundedSender<QueueItem>,
+}
+
+/// What plays at one moment, for the jam.
+pub struct OnAir {
+    pub state: PlaybackState,
+    pub progress: Progress,
+    /// The video of the current song, once known.
+    pub video: Option<String>,
+    /// As a guest: paused here by the listener.
+    pub away: bool,
+}
+
 #[derive(Default)]
 struct Inner {
+    guest: Option<Guest>,
     state: PlaybackState,
     progress: Progress,
     /// Queue order before shuffling, so turning shuffle off restores it.
@@ -206,6 +230,9 @@ impl Player {
         }
         let start = start.min(queue.len() - 1);
         self.with(|i| {
+            if refused(i) {
+                return;
+            }
             let same = source.is_some() && i.state.source == source && i.state.current().is_some_and(|c| c.same_song(&queue[start]));
             if same {
                 self.resume_inner(i);
@@ -231,6 +258,7 @@ impl Player {
                 expand_request: i.state.expand_request,
                 sleep_at: i.state.sleep_at,
                 sleep_at_end: i.state.sleep_at_end,
+                refused: i.state.refused,
                 ..Default::default()
             };
             self.apply_shuffle(i, mode);
@@ -240,6 +268,10 @@ impl Player {
     /// Puts `item` right after the song playing now (`next`), or after what the user queued.
     /// With nothing playing, plays it.
     pub fn enqueue(self: &Arc<Self>, item: QueueItem, next: bool) {
+        if let Some(wishes) = self.with(|i| i.guest.as_ref().map(|g| g.wishes.clone())) {
+            let _ = wishes.send(item);
+            return;
+        }
         if self.state.borrow().current().is_none() {
             return self.play(vec![item], 0, None, None);
         }
@@ -255,13 +287,14 @@ impl Player {
     }
     pub fn toggle(self: &Arc<Self>) {
         self.with(|i| match i.state.status {
+            _ if i.guest.is_some() => self.step_away(i, None),
             Status::Playing | Status::Buffering => self.send(Command::Pause),
             Status::Paused | Status::Idle => self.resume_inner(i),
             Status::Resolving => {}
         });
     }
     pub fn resume(self: &Arc<Self>) {
-        self.with(|i| self.resume_inner(i));
+        self.with(|i| if i.guest.is_some() { self.step_away(i, Some(false)) } else { self.resume_inner(i) });
     }
     fn resume_inner(self: &Arc<Self>, i: &mut Inner) {
         if i.state.is_playing() || i.state.status == Status::Resolving || i.state.current().is_none() {
@@ -275,12 +308,21 @@ impl Player {
         }
     }
     pub fn pause(&self) {
-        if self.state.borrow().is_playing() {
-            self.send(Command::Pause);
-        }
+        self.with(|i| {
+            if i.guest.is_some() {
+                self.step_away(i, Some(true));
+            } else if i.state.is_playing() {
+                self.send(Command::Pause);
+            }
+        });
     }
     pub fn next(self: &Arc<Self>) {
-        self.with(|i| self.next_inner(i));
+        self.with(|i| {
+            if refused(i) {
+                return;
+            }
+            self.next_inner(i);
+        });
     }
     fn next_inner(self: &Arc<Self>, i: &mut Inner) {
         if i.state.has_next() {
@@ -291,6 +333,9 @@ impl Player {
     /// `restart_first` false (the mini player's swipe) always goes back a song.
     pub fn previous(self: &Arc<Self>, restart_first: bool) {
         self.with(|i| {
+            if refused(i) {
+                return;
+            }
             if (restart_first && i.progress.position_ms > RESTART_THRESHOLD_MS) || i.state.index == 0 {
                 self.seek_inner(i, 0);
             } else {
@@ -300,6 +345,9 @@ impl Player {
     }
     pub fn skip_to(self: &Arc<Self>, index: usize) {
         self.with(|i| {
+            if refused(i) {
+                return;
+            }
             if index < i.state.queue.len() {
                 self.go_to(i, index);
             }
@@ -311,7 +359,12 @@ impl Player {
         self.load(i, 0);
     }
     pub fn seek(&self, position_ms: i64) {
-        self.with(|i| self.seek_inner(i, position_ms));
+        self.with(|i| {
+            if refused(i) {
+                return;
+            }
+            self.seek_inner(i, position_ms);
+        });
     }
     fn seek_inner(&self, i: &mut Inner, position_ms: i64) {
         self.send(Command::Seek { to: position_ms as f64 / 1000.0 });
@@ -319,21 +372,28 @@ impl Player {
     }
     pub fn stop(&self) {
         self.with(|i| {
-            self.send(Command::Stop);
-            for job in [&mut i.resolve, &mut i.start_watch, &mut i.stall, &mut i.extend, &mut i.smart, &mut i.prefetch, &mut i.sleep] {
-                job.cancel();
+            if i.guest.is_some() {
+                return self.step_away(i, Some(true));
             }
-            i.token += 1;
-            i.video = None;
-            i.local = false;
-            i.extended_from = None;
-            i.progress = Progress::default();
-            i.state = PlaybackState { session: i.state.session, expand_request: i.state.expand_request, ..Default::default() };
+            self.stop_inner(i);
         });
     }
-    pub fn set_volume(&self, value: f64) {
-        self.prefs.edit(|p| p.volume = value.clamp(0.0, 1.0));
-        self.send(Command::Volume { value });
+    fn stop_inner(&self, i: &mut Inner) {
+        self.send(Command::Stop);
+        for job in [&mut i.resolve, &mut i.start_watch, &mut i.stall, &mut i.extend, &mut i.smart, &mut i.prefetch, &mut i.sleep] {
+            job.cancel();
+        }
+        i.token += 1;
+        i.video = None;
+        i.local = false;
+        i.extended_from = None;
+        i.progress = Progress::default();
+        i.state = PlaybackState { session: i.state.session, expand_request: i.state.expand_request, refused: i.state.refused, ..Default::default() };
+    }
+    pub fn set_volume(&self, level: f64) {
+        let level = level.clamp(0.0, 1.0);
+        self.prefs.edit(|p| p.volume_level = level);
+        self.send(Command::Volume { value: loudness(level) });
     }
 
     /// The shuffle mode `source` starts with: what plays now if it is the queue, else its own.
@@ -343,6 +403,9 @@ impl Player {
     /// The next mode for the queue, remembered for its list.
     pub fn cycle_shuffle(self: &Arc<Self>) {
         self.with(|i| {
+            if refused(i) {
+                return;
+            }
             let mode = i.state.shuffle.next();
             if let Some(source) = i.state.source.clone() {
                 remember(&mut i.modes, &source, mode);
@@ -363,6 +426,9 @@ impl Player {
     }
     pub fn cycle_repeat(&self) {
         self.with(|i| {
+            if refused(i) {
+                return;
+            }
             i.state.repeat = match i.state.repeat {
                 Repeat::Off => Repeat::All,
                 Repeat::All => Repeat::One,
@@ -372,6 +438,9 @@ impl Player {
     }
     pub fn move_in_queue(self: &Arc<Self>, from: usize, to: usize) {
         self.with(|i| {
+            if refused(i) {
+                return;
+            }
             if queue::move_entry(&mut i.state, from, to) {
                 // Without shuffle the edited order is the order to come back to.
                 if i.state.shuffle == Shuffle::Off {
@@ -384,6 +453,9 @@ impl Player {
     /// Removes a song to come or past; the current one cannot be removed while it plays.
     pub fn remove_from_queue(self: &Arc<Self>, index: usize) {
         self.with(|i| {
+            if refused(i) {
+                return;
+            }
             if let Some(removed) = queue::remove(&mut i.state, index) {
                 i.original.retain(|o| o.uid != removed.uid);
                 self.prefetch(i);
@@ -411,6 +483,133 @@ impl Player {
             i.state.sleep_at = None;
             i.state.sleep_at_end = on;
         });
+    }
+
+    // ---- Following the host of a jam (see `jam`) ----
+
+    pub fn on_air(&self) -> OnAir {
+        self.with(|i| OnAir {
+            state: i.state.clone(),
+            progress: i.progress,
+            video: i.video.clone(),
+            away: i.guest.as_ref().is_some_and(|g| g.away),
+        })
+    }
+
+    /// Puts the listener's own session aside. Until [`Self::stop_following`], only the jam says
+    /// what plays; the listener can pause here, and what they add to the queue goes to `wishes`.
+    pub fn start_following(&self, wishes: mpsc::UnboundedSender<QueueItem>) {
+        self.save();
+        self.with(|i| {
+            if i.guest.is_some() {
+                return;
+            }
+            let own = saved(&i.state, i.progress);
+            self.stop_inner(i);
+            i.guest = Some(Guest { own, away: false, wishes });
+        });
+    }
+
+    /// Gives the listener their own session back, paused.
+    pub fn stop_following(&self) {
+        self.with(|i| {
+            let Some(guest) = i.guest.take() else { return };
+            self.stop_inner(i);
+            self.send(Command::Rate { value: 1.0 });
+            if let Some(own) = guest.own {
+                bring_back(i, own);
+            }
+        });
+    }
+
+    /// Shows the host's `songs`, the current one first, and loads it from `start_ms` when it is
+    /// not the one here already. Without `start_ms` it stays quiet at `position_ms`.
+    pub fn follow(self: &Arc<Self>, mut songs: Vec<QueueItem>, position_ms: i64, start_ms: Option<i64>) {
+        self.with(|i| {
+            if i.guest.is_none() {
+                return;
+            }
+            // The ids these songs got in this library.
+            for song in songs.iter_mut() {
+                if let Some(known) = i.state.queue.iter().find(|q| q.uid == song.uid) {
+                    song.track_id = known.track_id;
+                }
+            }
+            let same = i.state.current().zip(songs.first()).is_some_and(|(a, b)| a.uid == b.uid && a.video_id == b.video_id);
+            let duration = songs.first().and_then(|s| s.duration_ms).unwrap_or(0);
+            i.state.queue = Arc::new(songs);
+            i.state.index = 0;
+            if same && (i.video.is_some() || i.local || i.state.status == Status::Resolving) {
+                return;
+            }
+            i.state.message = None;
+            if let (Some(start), Some(_)) = (start_ms, i.state.current()) {
+                return self.load(i, start);
+            }
+            if i.local || i.video.is_some() {
+                self.send(Command::Pause);
+            }
+            i.resolve.cancel();
+            i.start_watch.cancel();
+            i.token += 1;
+            i.video = None;
+            i.local = false;
+            i.state.status = if i.state.current().is_some() { Status::Paused } else { Status::Idle };
+            i.progress = Progress { position_ms, duration_ms: duration };
+        });
+    }
+    /// Plays the current song from `position_ms`, or from where it is when None.
+    pub fn follow_play(self: &Arc<Self>, position_ms: Option<i64>) {
+        self.with(|i| {
+            if i.guest.is_none() || i.state.current().is_none() {
+                return;
+            }
+            if i.local || i.video.is_some() {
+                if let Some(position) = position_ms {
+                    self.seek_inner(i, position);
+                }
+                self.send(Command::Play);
+            } else {
+                self.load(i, position_ms.unwrap_or(i.progress.position_ms));
+            }
+        });
+    }
+    pub fn follow_pause(&self) {
+        self.with(|i| {
+            if i.guest.is_some() {
+                self.send(Command::Pause);
+            }
+        });
+    }
+    pub fn follow_seek(&self, position_ms: i64) {
+        self.with(|i| {
+            if i.guest.is_some() {
+                self.seek_inner(i, position_ms);
+            }
+        });
+    }
+    pub fn follow_rate(&self, rate: f64) {
+        self.with(|i| {
+            if i.guest.is_some() {
+                self.send(Command::Rate { value: rate });
+            }
+        });
+    }
+    /// A guest pauses only here, and comes back to where the jam is; the jam itself does both.
+    fn step_away(&self, i: &mut Inner, away: Option<bool>) {
+        let playing = i.state.is_playing();
+        let Some(guest) = i.guest.as_mut() else { return };
+        let next = away.unwrap_or(!guest.away && playing);
+        if guest.away == next && !next && !playing && i.state.message.is_none() {
+            // The host paused: only the host can go on.
+            i.state.refused += 1;
+        }
+        guest.away = next;
+        if next {
+            self.send(Command::Pause);
+        } else {
+            i.state.message = None;
+        }
     }
 
     // ---- Loading a song ----
@@ -454,8 +653,14 @@ impl Player {
                 save(Arc::make_mut(&mut i.state.queue));
             });
         }
+        // In a jam everyone plays the same video: another one may start later or be longer.
+        let shared = self.with(|i| {
+            let video = item.video_id.clone().filter(|_| i.guest.is_some())?;
+            let refused = i.refused.get(&item.track_id).is_some_and(|r| r.contains(&video));
+            (!refused).then_some(video)
+        });
         if item.is_saved() {
-            if let Some((_, video)) = self.downloads.find(item.track_id) {
+            if let Some((_, video)) = self.downloads.find(item.track_id).filter(|(_, v)| shared.is_none() || *v == shared) {
                 return self.with(|i| {
                     if i.token != token {
                         return;
@@ -471,7 +676,7 @@ impl Player {
                 });
             }
         }
-        let found = if item.episode { Ok(item.video_id.clone()) } else { self.video_for(item.track_id).await };
+        let found = if item.episode || shared.is_some() { Ok(item.video_id.clone()) } else { self.video_for(item.track_id).await };
         self.with(|i| {
             if i.token != token {
                 return;
@@ -562,7 +767,7 @@ impl Player {
             return;
         }
         // Not has_next: with repeat-all a queue of unplayable tracks would loop forever.
-        if i.state.index + 1 < i.state.queue.len() {
+        if i.guest.is_none() && i.state.index + 1 < i.state.queue.len() {
             self.go_to(i, i.state.index + 1);
         } else {
             i.video = None;
@@ -574,6 +779,9 @@ impl Player {
     /// Looks up the next tracks' videos while this one plays, so the next song starts without
     /// waiting for a search.
     fn prefetch(self: &Arc<Self>, i: &mut Inner) {
+        if i.guest.is_some() {
+            return;
+        }
         let mut ids: Vec<i64> = queue::upcoming(&i.state, PREFETCH_AHEAD).iter().filter(|q| q.is_saved()).map(|q| q.track_id).collect();
         ids.dedup();
         let this = self.clone();
@@ -591,7 +799,7 @@ impl Player {
     /// music does not stop. Not with repeat on, which already keeps it going.
     fn extend(self: &Arc<Self>, i: &mut Inner, seed: &str) {
         let left = i.state.queue.len().saturating_sub(i.state.index + 1);
-        if i.state.repeat != Repeat::Off || left > AUTOPLAY_REMAINING || !self.prefs.get().autoplay {
+        if i.guest.is_some() || i.state.repeat != Repeat::Off || left > AUTOPLAY_REMAINING || !self.prefs.get().autoplay {
             return;
         }
         if i.extend.is_active() || i.extended_from.as_deref() == Some(seed) {
@@ -736,6 +944,13 @@ impl Player {
             i.state.sleep_at_end = false;
             i.state.status = Status::Paused;
             i.progress.position_ms = 0;
+            if let Some(guest) = i.guest.as_mut() {
+                guest.away = true;
+            }
+        } else if i.guest.is_some() {
+            // The host says what comes next.
+            i.state.status = Status::Paused;
+            i.progress.position_ms = i.progress.duration_ms;
         } else if i.state.repeat == Repeat::One {
             i.counted = None; // each time round counts as a play
             self.seek_inner(i, 0);
@@ -809,21 +1024,9 @@ impl Player {
         let saved = read("queue.json").and_then(|s| serde_json::from_str::<Saved>(&s).ok()).filter(|s| !s.queue.is_empty());
         self.with(|i| {
             i.modes = modes;
-            let Some(saved) = saved else { return };
-            i.original = saved.queue.iter().filter(|q| !q.smart).cloned().collect();
-            let index = saved.index.min(saved.queue.len() - 1);
-            let duration_ms = saved.queue[index].duration_ms.unwrap_or(0);
-            i.progress = Progress { position_ms: saved.position_ms.max(0), duration_ms };
-            i.state = PlaybackState {
-                queue: Arc::new(saved.queue),
-                index,
-                status: Status::Paused,
-                shuffle: saved.shuffle,
-                repeat: saved.repeat,
-                source: saved.source,
-                origin: saved.origin,
-                ..Default::default()
-            };
+            if let Some(saved) = saved {
+                bring_back(i, saved);
+            }
         });
     }
 
@@ -855,21 +1058,54 @@ impl Player {
                 log::warn!("could not save {name}: {e}");
             }
         };
-        let state = self.state();
-        if state.current().is_some() {
-            let saved = Saved {
-                queue: state.queue.to_vec(),
-                index: state.index,
-                position_ms: self.progress.borrow().position_ms,
-                source: state.source,
-                origin: state.origin,
-                shuffle: state.shuffle,
-                repeat: state.repeat,
-            };
+        // The queue of a jam is not the listener's: theirs is on disk since it began.
+        let own = self.with(|i| if i.guest.is_some() { None } else { saved(&i.state, i.progress) });
+        if let Some(saved) = own {
             write("queue.json", serde_json::to_string(&saved));
         }
         write("shuffle.json", serde_json::to_string(&*self.modes.borrow()));
     }
+}
+
+/// Whether what was asked is only for the host of the jam; the screen then says so.
+fn refused(i: &mut Inner) -> bool {
+    let guest = i.guest.is_some();
+    i.state.refused += guest as u64;
+    guest
+}
+
+fn saved(state: &PlaybackState, progress: Progress) -> Option<Saved> {
+    state.current()?;
+    Some(Saved {
+        queue: state.queue.to_vec(),
+        index: state.index,
+        position_ms: progress.position_ms,
+        source: state.source.clone(),
+        origin: state.origin.clone(),
+        shuffle: state.shuffle,
+        repeat: state.repeat,
+    })
+}
+
+/// Puts a session back, paused where it was left.
+fn bring_back(i: &mut Inner, saved: Saved) {
+    i.original = saved.queue.iter().filter(|q| !q.smart).cloned().collect();
+    let index = saved.index.min(saved.queue.len() - 1);
+    let duration_ms = saved.queue[index].duration_ms.unwrap_or(0);
+    i.progress = Progress { position_ms: saved.position_ms.max(0), duration_ms };
+    i.state = PlaybackState {
+        queue: Arc::new(saved.queue),
+        index,
+        status: Status::Paused,
+        shuffle: saved.shuffle,
+        repeat: saved.repeat,
+        source: saved.source,
+        origin: saved.origin,
+        session: i.state.session,
+        expand_request: i.state.expand_request,
+        refused: i.state.refused,
+        ..Default::default()
+    };
 }
 
 fn replace<T: PartialEq + Clone>(old: &mut T, new: &T) -> bool {
@@ -967,6 +1203,38 @@ mod tests {
         f.event(token, EventKind::Error { code: 150 });
         assert!(f.player.state().message.is_some());
         assert_eq!(f.video().await.1, "v2");
+    }
+
+    #[tokio::test]
+    async fn a_guest_follows_and_gets_their_queue_back() {
+        let mut f = Fixture::new("guest");
+        f.player.play(Fixture::queue(3), 1, Some("podcast:x".into()), None);
+        let (token, _) = f.video().await;
+        f.event(token, EventKind::Playing);
+        f.event(token, EventKind::Time { at: 20.0, duration: 60.0 });
+        let (wishes, mut wished) = mpsc::unbounded_channel();
+        f.player.start_following(wishes);
+        let host = QueueItem { video_id: Some("h1".into()), episode: true, ..QueueItem::new(0, "h1", "x", None, None) };
+        f.player.follow(vec![host.clone()], 0, Some(5_000));
+        let (token, video) = f.video().await;
+        assert_eq!(video, "h1");
+        f.event(token, EventKind::Playing);
+        // The same song again is not loaded again, and only the host chooses songs.
+        f.player.follow(vec![host.clone()], 0, Some(9_000));
+        f.player.next();
+        f.player.play(Fixture::queue(1), 0, None, None);
+        assert_eq!((f.player.state().refused, f.player.state().status), (2, Status::Playing));
+        f.player.enqueue(host, false);
+        assert_eq!(wished.try_recv().unwrap().title, "h1");
+        f.player.toggle();
+        assert!(f.player.on_air().away);
+        f.event(token, EventKind::Paused);
+        f.player.toggle();
+        assert!(!f.player.on_air().away);
+        f.player.stop_following();
+        let state = f.player.state();
+        assert_eq!((state.current().unwrap().title.as_str(), state.status), ("t2", Status::Paused));
+        assert_eq!(f.player.progress().borrow().position_ms, 20_000);
     }
 
     #[tokio::test]

@@ -561,4 +561,42 @@
     <string name="cover_remove">Remover imagem</string>
     <string name="cover_error">Não foi possível usar esta imagem. Tente um arquivo JPEG, PNG, WebP ou GIF.</string>
     <string name="cover_files">Imagens</string>
+
+    <!-- Jam -->
+    <string name="jam">Jam</string>
+    <string name="jam_about">Ouçam as mesmas músicas ao mesmo tempo, cada um no seu computador.</string>
+    <string name="jam_new">Criar uma jam</string>
+    <string name="jam_choose">Escolha o que vai tocar</string>
+    <string name="jam_start">Iniciar jam</string>
+    <string name="jam_start_with">Iniciar uma jam</string>
+    <string name="jam_keep_queue">O que está tocando agora</string>
+    <string name="jam_nothing">Primeiro você precisa de uma playlist com músicas.</string>
+    <string name="jam_or_join">Recebeu um convite?</string>
+    <string name="jam_invite_hint">Cole o convite</string>
+    <string name="jam_join">Entrar</string>
+    <string name="jam_starting">Iniciando a jam…</string>
+    <string name="jam_joining">Entrando na jam…</string>
+    <string name="jam_reconnecting">Reconectando…</string>
+    <string name="jam_invite">Copiar convite</string>
+    <string name="jam_how">Mande o convite aos amigos: com ele copiado, é só abrir o Muteify e entrar.</string>
+    <string name="jam_privacy">Quem entra se conecta direto ao seu computador e pode ver o endereço de internet dele. Convide só quem você conhece.</string>
+    <string name="jam_message">Entra na minha jam no Muteify! Copie esta mensagem e abra o app: %1$s</string>
+    <string name="jam_people">Na jam</string>
+    <string name="jam_host">Anfitrião</string>
+    <string name="jam_guest_how">%1$s escolhe o que toca. As músicas que você adicionar à fila tocam para todos.</string>
+    <string name="jam_end">Encerrar jam</string>
+    <string name="jam_leave">Sair da jam</string>
+    <string name="jam_someone">Alguém</string>
+    <string name="jam_in_with">Jam · %1$s pessoas</string>
+    <string name="jam_someone_joined">%1$s entrou na jam</string>
+    <string name="jam_someone_left">%1$s saiu da jam</string>
+    <string name="jam_only_host">Só o anfitrião da jam pode fazer isso</string>
+    <string name="jam_copied">Você copiou um convite para uma jam</string>
+    <string name="jam_copied_question">Quer entrar?</string>
+    <string name="jam_error_start">Não foi possível iniciar a jam. Verifique sua conexão.</string>
+    <string name="jam_error_join">Não foi possível chegar à jam. Ela pode ter acabado.</string>
+    <string name="jam_error_invite">Este convite não é válido.</string>
+    <string name="jam_full">Esta jam está cheia.</string>
+    <string name="jam_over">A jam acabou.</string>
+    <string name="jam_lost">A conexão com a jam caiu.</string>
 </resources>

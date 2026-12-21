@@ -35,8 +35,8 @@ for (const [name, event] of [["playing", "playing"], ["pause", "paused"], ["wait
   // An audio element also says it paused when it ends.
   audio.addEventListener(name, () => { if (local && !(name === "pause" && audio.ended)) tell({ event }); });
 }
-audio.addEventListener("timeupdate", () => {
-  if (local && !audio.paused) tell({ event: "time", at: audio.currentTime, duration: audio.duration || 0 });
+for (const name of ["timeupdate", "pause"]) audio.addEventListener(name, () => {
+  if (local && !audio.ended && (!audio.paused || name === "pause")) tell({ event: "time", at: audio.currentTime, duration: audio.duration || 0 });
 });
 audio.addEventListener("error", () => { if (local) tell({ event: "error", code: 0 }); });
 
@@ -66,4 +66,5 @@ for (;;) {
   else if (c.op === "play") start();
   else if (c.op === "pause") audio.pause();
   else if (c.op === "seek") audio.currentTime = c.to;
+  else if (c.op === "rate") audio.playbackRate = c.value;
 }

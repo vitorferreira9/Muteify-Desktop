@@ -57,17 +57,32 @@ pub fn toggle_like() {
 }
 
 /// What the mute button brings back.
-static BEFORE_MUTE: std::sync::Mutex<f64> = std::sync::Mutex::new(1.0);
+static BEFORE_MUTE: std::sync::Mutex<f64> = std::sync::Mutex::new(0.4);
+
+/// Call before a change that may leave no sound, so the mute button does not bring back a
+/// volume from long ago.
+fn remember_volume() {
+    let volume = app().prefs.get().volume_level;
+    if volume > 0.0 {
+        *BEFORE_MUTE.lock().unwrap_or_else(|e| e.into_inner()) = volume;
+    }
+}
 
 pub fn toggle_mute() {
-    let volume = app().prefs.get().volume;
-    let mut before = BEFORE_MUTE.lock().unwrap_or_else(|e| e.into_inner());
-    if volume == 0.0 {
-        app().player.set_volume(*before);
+    if app().prefs.get().volume_level == 0.0 {
+        let before = *BEFORE_MUTE.lock().unwrap_or_else(|e| e.into_inner());
+        app().player.set_volume(before);
     } else {
-        *before = volume;
+        remember_volume();
         app().player.set_volume(0.0);
     }
+}
+
+/// Raises the volume by `points` percent, or lowers it.
+pub fn change_volume(points: f64) {
+    remember_volume();
+    let percent = app().prefs.get().volume_level * 100.0;
+    app().player.set_volume((percent + points) / 100.0);
 }
 
 /// Opens the menu of a song of the queue; podcast episodes have none.
@@ -130,6 +145,7 @@ pub fn PlayerBar() -> Element {
                     onclick: move |_| if on_lyrics { go_back() } else { open(Route::Lyrics) },
                 }
                 IconBtn { shape: F_QUEUE_MUSIC, label: t("queue"), size: 20, class: mark(panel == Some(Panel::Queue)), disabled: idle, onclick: move |_| toggle_panel(Panel::Queue) }
+                super::jam::JamButton {}
                 DevicesButton {}
                 Volume {}
                 IconBtn { shape: SIDE_PANEL, label: t("panel_playing"), size: 20, class: mark(panel == Some(Panel::Playing)), disabled: idle, onclick: move |_| toggle_panel(Panel::Playing) }
@@ -138,12 +154,18 @@ pub fn PlayerBar() -> Element {
     }
 }
 
+/// Percent of volume for one notch of the mouse wheel.
+const WHEEL_STEP: f64 = 2.0;
+
 #[component]
 pub fn Volume() -> Element {
-    let volume = PREFS.read().volume;
+    let volume = PREFS.read().volume_level;
     let muted = volume == 0.0;
+    let percent = (volume * 100.0).round();
     rsx! {
         div { class: "volume",
+            // A notch of a mouse wheel is about 100 pixels; touchpads send many small steps.
+            onwheel: move |e| change_volume(-e.delta().strip_units().y.clamp(-100.0, 100.0) / 100.0 * WHEEL_STEP),
             IconBtn { shape: if muted { F_VOLUME_OFF } else { F_VOLUME_UP }, label: t(if muted { "volume_unmute" } else { "volume_mute" }), size: 20, class: "icon-btn small",
                 onclick: move |_| toggle_mute(),
             }
@@ -152,15 +174,16 @@ pub fn Volume() -> Element {
                     r#type: "range",
                     min: "0",
                     max: "100",
-                    value: "{(volume * 100.0).round()}",
+                    value: "{percent}",
                     "aria-label": t("volume"),
-                    title: "{(volume * 100.0).round()}%",
+                    onpointerdown: move |_| remember_volume(),
                     oninput: move |e| {
                         if let Ok(value) = e.value().parse::<f64>() {
                             app().player.set_volume(value / 100.0);
                         }
                     },
                 }
+                span { class: "volume-now", "aria-hidden": "true", "{percent}%" }
             }
         }
     }

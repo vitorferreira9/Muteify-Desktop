@@ -34,7 +34,8 @@ pub struct Preferences {
     pub last_link: Option<String>,
     /// Language tag, empty to follow the system.
     pub language: String,
-    pub volume: f64,
+    /// Where the volume control is, from 0 to 1; [`loudness`] is what it sounds like.
+    pub volume_level: f64,
     /// Window size in logical pixels, as the user left it.
     pub window: Option<(f64, f64)>,
     pub maximized: bool,
@@ -83,7 +84,7 @@ impl Default for Preferences {
             news_seen: String::new(),
             last_link: None,
             language: String::new(),
-            volume: 1.0,
+            volume_level: 1.0,
             window: None,
             maximized: false,
             start_minimized: false,
@@ -104,6 +105,24 @@ impl Default for Preferences {
     }
 }
 
+/// The gain of the sound for a volume level. Ears hear ratios, not differences: with the level
+/// itself as the gain, nearly all the change would be in the first tenth of the control.
+pub fn loudness(level: f64) -> f64 {
+    level.clamp(0.0, 1.0).powi(3)
+}
+
+/// Reads the saved settings. Up to 0.10 they had the gain itself, as `volume`: it becomes the level
+/// that sounds the same.
+fn read(text: &str) -> Option<Preferences> {
+    let mut saved: serde_json::Value = serde_json::from_str(text).ok()?;
+    let fields = saved.as_object_mut()?;
+    if let (false, Some(gain)) = (fields.contains_key("volume_level"), fields.get("volume").and_then(|v| v.as_f64())) {
+        let level = (gain.clamp(0.0, 1.0).cbrt() * 100.0).round() / 100.0;
+        fields.insert("volume_level".into(), level.into());
+    }
+    serde_json::from_value(saved).ok()
+}
+
 pub struct PrefsStore {
     file: PathBuf,
     state: watch::Sender<Preferences>,
@@ -111,7 +130,7 @@ pub struct PrefsStore {
 
 impl PrefsStore {
     pub fn open(file: PathBuf) -> Self {
-        let saved = std::fs::read_to_string(&file).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+        let saved = std::fs::read_to_string(&file).ok().and_then(|s| read(&s)).unwrap_or_default();
         Self { file, state: watch::Sender::new(saved) }
     }
     pub fn get(&self) -> Preferences {
@@ -147,5 +166,20 @@ impl PrefsStore {
             p.recent_searches.insert(0, query);
             p.recent_searches.truncate(MAX_RECENT_SEARCHES);
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_old_volume_sounds_the_same() {
+        let level = |text: &str| read(text).unwrap().volume_level;
+        assert_eq!(level(r#"{"volume": 1.0}"#), 1.0);
+        assert_eq!(level(r#"{"volume": 0.0}"#), 0.0);
+        assert!((loudness(level(r#"{"volume": 0.06}"#)) - 0.06).abs() < 0.002);
+        assert_eq!(level(r#"{"volume": 0.06, "volume_level": 0.2}"#), 0.2);
+        assert_eq!(level("{}"), 1.0);
     }
 }

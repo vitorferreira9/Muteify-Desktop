@@ -7,7 +7,7 @@ use super::icons::*;
 use super::kit::*;
 use super::state::*;
 use super::voice;
-use super::{importer, player, playlist};
+use super::{importer, jam, player, playlist};
 use crate::app::app;
 use crate::core::strings::{self, plural, t, tf, Language};
 use crate::core::text::{self, file_size, song_count};
@@ -142,6 +142,8 @@ pub fn Overlays() -> Element {
         },
         Overlay::Sleep => rsx! { player::SleepMenu {} },
         Overlay::Devices => rsx! { player::DevicesMenu {} },
+        Overlay::Jam => rsx! { jam::JamDialog {} },
+        Overlay::StartJam => rsx! { jam::StartJam {} },
         Overlay::News => rsx! { NewsDialog {} },
         Overlay::Whisper => rsx! { WhisperDialog {} },
     }
@@ -345,6 +347,9 @@ fn PlaylistMenu(playlist: PlaylistSummary, folders: bool) -> Element {
     rsx! {
         Menu {
             MenuOption { label: t("share_playlist"), shape: O_SHARE, onclick: move |_| show(Overlay::Share { id, name: share.name.clone() }) }
+            if p.track_count > 0 {
+                MenuOption { label: t("jam_start_with"), shape: F_GROUP, onclick: move |_| jam::start(jam::Source::Playlist(id)) }
+            }
             MenuOption { label: t("playlist_details"), shape: O_EDIT, onclick: move |_| show(Overlay::EditPlaylist(edit.clone())) }
             MenuOption {
                 label: t(if pinned { "unpin_from_library" } else { "pin_to_library" }),

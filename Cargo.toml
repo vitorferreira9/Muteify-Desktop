@@ -2,7 +2,7 @@
 name = "muteify"
 version = "0.10.0"
 edition = "2021"
-rust-version = "1.85"
+rust-version = "1.91"
 description = "Muteify for Windows: your music library, playlists and player"
 license = "GPL-3.0-only"
 repository = "https://github.com/vitorferreira9/Muteify-Desktop"
@@ -25,6 +25,7 @@ futures-util = "0.3"
 # The version Dioxus uses.
 global-hotkey = "0.7"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
+iroh = { version = "1.7", default-features = false, features = ["tls-ring"] }
 log = "0.4"
 open = "5"
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
@@ -42,7 +43,7 @@ simplelog = "0.12"
 souvlaki = { version = "0.9", default-features = false, features = ["use_zbus"] }
 sys-locale = "0.3"
 tokio = { version = "1", features = ["full"] }
-tokio-util = { version = "0.7", features = ["io"] }
+tokio-util = { version = "0.7", features = ["codec", "io"] }
 unicode-normalization = "0.1"
 url = "2"
 urlencoding = "2"
