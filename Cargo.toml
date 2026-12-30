@@ -19,7 +19,7 @@ axum = { version = "0.8", features = ["ws"] }
 base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 dioxus = { version = "0.7.10", default-features = false, features = ["desktop", "lib", "launch"] }
-dirs = "6"
+dirs = "7"
 flate2 = "1"
 futures-util = "0.3"
 # The version Dioxus uses.
