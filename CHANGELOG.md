@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.12.0](https://github.com/vitorferreira9/Muteify-Desktop/compare/v0.11.0...v0.12.0) (2026-12-30)
+
+
+### Features
+
+* add an assistant that plays music and builds playlists by chat ([f007b39](https://github.com/vitorferreira9/Muteify-Desktop/commit/f007b39727908874a545d0fb4f6de8ab54e7fb69))
+* select several songs with Ctrl or Shift and act on all of them at once ([f007b39](https://github.com/vitorferreira9/Muteify-Desktop/commit/f007b39727908874a545d0fb4f6de8ab54e7fb69))
+
 ## [0.11.0](https://github.com/vitorferreira9/Muteify-Desktop/compare/v0.10.0...v0.11.0) (2026-12-21)
 
 
