@@ -1,6 +1,7 @@
 //! The window: top bar, library, page, side panel and player bar, and the bridges
 //! between the web view and the rest of the app.
 
+mod assistant;
 mod catalog;
 mod game;
 mod home;
@@ -13,6 +14,7 @@ mod overlays;
 mod player;
 mod playlist;
 mod search;
+mod selection;
 mod shortcuts;
 mod settings;
 mod state;
@@ -112,6 +114,7 @@ pub fn Root() -> Element {
     use_publish(|| app().updater.watch(), &UPDATE);
     use_publish(|| app().sync.watch(), &SYNC);
     use_publish(|| app().jam.watch(), &JAM);
+    use_publish(|| app().assistant.watch(), &CHAT);
     use_publish(|| app().matching.active(), &MATCHING);
     use_publish(|| app().db.watch(), &REVISION);
     use_future(|| async {
@@ -427,6 +430,9 @@ enum Gesture {
     Forward,
     Search,
     Toggle,
+    /// The Delete key: takes the picked songs out of their list.
+    Delete,
+    Undo,
     Next,
     Previous,
     /// A shortcut of the player, by [`crate::shortcuts::Action::id`].
@@ -452,6 +458,8 @@ fn on_gesture(gesture: Gesture, mut offer: Signal<Option<importer::Offer>>) {
             search::focus();
         }
         Gesture::Toggle => app().player.toggle(),
+        Gesture::Delete => selection::remove(),
+        Gesture::Undo => undo(),
         Gesture::Next => app().player.next(),
         Gesture::Previous => app().player.previous(true),
         Gesture::Shortcut { id } => {
@@ -541,12 +549,18 @@ fn Shell() -> Element {
             follow(&link);
         }
     });
+    // Picked songs are let go on leaving their page.
+    use_effect(|| {
+        NAV.read();
+        selection::clear();
+    });
     player::use_lyrics();
     jam::use_notices();
     let nav = NAV.read();
     let top = nav.top();
     let playing = PLAYBACK.read().current().is_some();
-    let panel = PANEL().filter(|_| playing);
+    // The assistant is there with nothing playing too.
+    let panel = PANEL().filter(|p| playing || *p == Panel::Assistant);
     let prefs = PREFS.read();
     let collapsed = prefs.library_collapsed;
     // Written even when there is none: a style left out stays on the element.
@@ -569,7 +583,11 @@ fn Shell() -> Element {
                     playlist::AddPanel { key: "{id}", id }
                     div { class: "grip", "data-grip": "panel", title: t("resize_hint") }
                 } else if let Some(panel) = panel {
-                    player::SidePanel { panel }
+                    if panel == Panel::Assistant {
+                        assistant::AssistantPanel {}
+                    } else {
+                        player::SidePanel { panel }
+                    }
                     div { class: "grip", "data-grip": "panel", title: t("resize_hint") }
                 }
             }
@@ -577,7 +595,12 @@ fn Shell() -> Element {
             importer::CopiedPrompt { offer }
             overlays::Overlays {}
             UpdateDialog {}
-            if let Some((id, text)) = TOAST() {
+            if let Some((id, text, _)) = UNDO() {
+                div { key: "undo{id}", class: "toast", role: "status",
+                    "{text}"
+                    button { class: "undo", onclick: move |_| undo(), {t("action_undo")} }
+                }
+            } else if let Some((id, text)) = TOAST() {
                 div { key: "{id}", class: "toast", role: "status", "{text}" }
             }
         }
@@ -619,6 +642,11 @@ fn TopBar() -> Element {
                 search::SearchField {}
             }
             div { class: "row g8 side-r",
+                button { class: if PANEL() == Some(Panel::Assistant) { "top-pill ai on" } else { "top-pill ai" }, title: t("ai_title"), "aria-label": t("ai_title"),
+                    onclick: move |_| toggle_panel(Panel::Assistant),
+                    {icon(F_AUTO_AWESOME, 18)}
+                    span { {t("ai_title")} }
+                }
                 div { class: "top-news", "data-new": (PREFS.read().news_seen != VERSION).then_some("1"),
                     IconBtn { shape: O_ARTICLE, label: t("news_title"), size: 22, class: "top-btn", onclick: move |_| show(Overlay::News) }
                 }

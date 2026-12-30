@@ -1,6 +1,7 @@
 // Muteify for Windows: the Android app's library, playlists and player, in a window of its own.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod ai;
 mod app;
 mod core;
 mod data;

@@ -3,12 +3,15 @@
 use dioxus::prelude::*;
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 use tokio::sync::watch;
 
+use crate::ai::chat::Chat;
 use crate::app::app;
 use crate::core::prefs::Preferences;
 use crate::core::{rt, user_message};
+use crate::data::library::Deleted;
 use crate::data::lyrics::Lyrics;
 use crate::data::sync::SyncStatus;
 use crate::data::updater::UpdateState;
@@ -28,6 +31,8 @@ pub static SYNC: GlobalSignal<HashMap<i64, SyncStatus>> = Signal::global(|| app(
 /// Playlists whose songs are being looked up now.
 pub static MATCHING: GlobalSignal<HashSet<i64>> = Signal::global(|| app().matching.active().borrow().clone());
 pub static OUTPUTS: GlobalSignal<Vec<AudioOutput>> = Signal::global(Vec::new);
+/// The conversation with the assistant.
+pub static CHAT: GlobalSignal<Chat> = Signal::global(|| app().assistant.watch().borrow().clone());
 /// The jam this app is in, if any.
 pub static JAM: GlobalSignal<jam::State> = Signal::global(|| app().jam.watch().borrow().clone());
 /// Grows with every change to the library.
@@ -45,6 +50,8 @@ pub static QUERY: GlobalSignal<String> = Signal::global(String::new);
 pub static LYRICS: GlobalSignal<Load<Option<Lyrics>>> = Signal::global(|| Load::Loading);
 pub static OVERLAY: GlobalSignal<Option<Overlay>> = Signal::global(|| None);
 pub static TOAST: GlobalSignal<Option<(u64, String)>> = Signal::global(|| None);
+/// The last removal, while it can still be taken back.
+pub static UNDO: GlobalSignal<Option<(u64, String, Deleted)>> = Signal::global(|| None);
 /// A link that came from outside, waiting for Import to read it.
 pub static PENDING_LINK: GlobalSignal<Option<String>> = Signal::global(|| None);
 /// Country names in the app's language, sorted by name.
@@ -55,6 +62,7 @@ pub static LIBRARY: GlobalSignal<LibraryPage> = Signal::global(|| LibraryPage::P
 pub enum Panel {
     Playing,
     Queue,
+    Assistant,
 }
 
 /// Opens the side panel on `panel`, or closes it when that is what it shows.
@@ -168,6 +176,25 @@ pub fn toast(text: String) {
             *TOAST.write() = None;
         }
     });
+}
+
+/// Says what was removed, with a while to take it back.
+pub fn offer_undo(text: String, deleted: Deleted) {
+    // Counted apart: an undone notice leaves none to count from, and its timer is still running.
+    static SHOWN: AtomicU64 = AtomicU64::new(0);
+    let id = SHOWN.fetch_add(1, Ordering::Relaxed);
+    *UNDO.write() = Some((id, text, deleted));
+    dioxus::core::spawn_forever(async move {
+        wait(8000).await;
+        if UNDO.peek().as_ref().is_some_and(|(shown, ..)| *shown == id) {
+            *UNDO.write() = None;
+        }
+    });
+}
+
+pub fn undo() {
+    let Some((_, _, deleted)) = UNDO.write().take() else { return };
+    change(app().library.restore(&deleted));
 }
 
 // Navigation
@@ -285,6 +312,7 @@ pub fn open(route: Route) {
 pub fn go_back() {
     if OVERLAY.peek().is_some() {
         close();
+    } else if super::selection::clear() {
     } else if NAV.peek().can_back() {
         NAV.write().back();
     }
@@ -372,6 +400,9 @@ pub struct Song {
 pub enum Overlay {
     Track(Song),
     NewPlaylistFor(Song),
+    NewPlaylistForMany(Vec<i64>),
+    /// What can be done with all the picked songs.
+    Selection,
     Versions { title: String, artist: String },
     Playlist { playlist: PlaylistSummary, folders: bool },
     /// What can be made in the library: a playlist or a folder.

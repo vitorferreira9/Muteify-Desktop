@@ -1,6 +1,6 @@
 //! Single entry point to the library on this computer. All data lives in the local database.
 
-use rusqlite::{params, Connection, Result, Row};
+use rusqlite::{params, params_from_iter, types::Value, Connection, Result, Row};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -69,10 +69,28 @@ fn numbered(mut entries: Vec<PlaylistEntry>) -> Vec<PlaylistEntry> {
 
 /// One row of a playlist as stored.
 #[derive(Clone, PartialEq, Debug)]
-struct Entry {
+pub struct Entry {
     track_id: i64,
     user_added: bool,
     added_at: i64,
+}
+
+/// A whole row of a table, to be written back as it was.
+#[derive(Clone, PartialEq)]
+pub struct Saved {
+    columns: Vec<String>,
+    values: Vec<Value>,
+}
+
+/// What a removal took away, which [`Library::restore`] brings back.
+#[derive(Clone, PartialEq)]
+pub enum Deleted {
+    Playlist { playlist: Vec<Saved>, songs: Vec<Saved>, downloads: Vec<Saved> },
+    Folder { folder: Vec<Saved>, playlists: Vec<i64> },
+    /// Each with the place it had.
+    Songs { playlist: i64, songs: Vec<(usize, Entry)> },
+    /// The songs and when each was liked.
+    Likes(Vec<(i64, i64)>),
 }
 
 /// Result of a resync that changed the playlist; counts tracks, not positions.
@@ -265,11 +283,13 @@ impl Library {
         self.run("UPDATE playlist_folders SET name = ? WHERE id = ?", params![name.trim(), id])
     }
     /// Deletes the folder; its playlists go back to the top level.
-    pub fn delete_folder(&self, id: i64) -> Result<()> {
+    pub fn delete_folder(&self, id: i64) -> Result<Deleted> {
         self.db.write(|c| {
+            let folder = save_rows(c, "playlist_folders", "id", id)?;
+            let playlists = rows(c, "SELECT id FROM playlists WHERE folder_id = ?", [id], |r| r.get(0))?;
             c.execute("UPDATE playlists SET folder_id = NULL WHERE folder_id = ?", [id])?;
             c.execute("DELETE FROM playlist_folders WHERE id = ?", [id])?;
-            Ok(())
+            Ok(Deleted::Folder { folder, playlists })
         })
     }
     pub fn pin_folder(&self, id: i64, pinned: bool) -> Result<()> {
@@ -335,8 +355,69 @@ impl Library {
         let sql = "SELECT own_cover FROM playlists WHERE own_cover IS NOT NULL";
         self.db.read(|c| Ok(rows(c, sql, [], |r| r.get(0))?.into_iter().collect()))
     }
-    pub fn delete_playlist(&self, id: i64) -> Result<()> {
-        self.run("DELETE FROM playlists WHERE id = ?", [id])
+    pub fn delete_playlist(&self, id: i64) -> Result<Deleted> {
+        self.db.write(|c| {
+            let playlist = save_rows(c, "playlists", "id", id)?;
+            let songs = save_rows(c, "playlist_tracks", "playlist_id", id)?;
+            let downloads = save_rows(c, "playlist_downloads", "playlist_id", id)?;
+            c.execute("DELETE FROM playlists WHERE id = ?", [id])?;
+            Ok(Deleted::Playlist { playlist, songs, downloads })
+        })
+    }
+    /// Brings back what a removal took away.
+    pub fn restore(&self, deleted: &Deleted) -> Result<()> {
+        self.db.write(|c| match deleted {
+            Deleted::Playlist { playlist, songs, downloads } => {
+                insert_rows(c, "playlists", playlist)?;
+                insert_rows(c, "playlist_tracks", songs)?;
+                insert_rows(c, "playlist_downloads", downloads)
+            }
+            Deleted::Folder { folder, playlists } => {
+                insert_rows(c, "playlist_folders", folder)?;
+                for playlist in playlists {
+                    c.execute("UPDATE playlists SET folder_id = (SELECT MAX(id) FROM playlist_folders WHERE id = ?) WHERE id = ?",
+                        params![folder.first().and_then(|f| f.values.first()), playlist])?;
+                }
+                Ok(())
+            }
+            // Into the list as it is now, so that what changed meanwhile stays.
+            Deleted::Songs { playlist, songs } => {
+                let mut entries = read_entries(c, *playlist)?;
+                for (place, entry) in songs {
+                    entries.insert((*place).min(entries.len()), entry.clone());
+                }
+                store_entries(c, *playlist, &entries)?;
+                refresh_own_cover(c, *playlist)
+            }
+            Deleted::Likes(likes) => {
+                for (track, at) in likes {
+                    c.execute("INSERT OR IGNORE INTO favorites (track_id, added_at) VALUES (?, ?)", params![track, at])?;
+                }
+                Ok(())
+            }
+        })
+    }
+    /// Likes all of `tracks`, the first of them shown first.
+    pub fn like(&self, tracks: &[i64]) -> Result<()> {
+        self.db.write(|c| {
+            let now = now_ms();
+            for (i, track) in tracks.iter().rev().enumerate() {
+                c.execute("INSERT OR IGNORE INTO favorites (track_id, added_at) VALUES (?, ?)", params![track, now + i as i64])?;
+            }
+            Ok(())
+        })
+    }
+    pub fn unlike(&self, tracks: &[i64]) -> Result<Deleted> {
+        self.db.write(|c| {
+            let mut likes = Vec::new();
+            for track in tracks {
+                if let Some(at) = first(c, "SELECT added_at FROM favorites WHERE track_id = ?", [track], |r| r.get(0))? {
+                    c.execute("DELETE FROM favorites WHERE track_id = ?", [track])?;
+                    likes.push((*track, at));
+                }
+            }
+            Ok(Deleted::Likes(likes))
+        })
     }
     pub fn is_favorite(&self, track_id: i64) -> Result<bool> {
         self.db.read(|c| c.query_row("SELECT EXISTS(SELECT 1 FROM favorites WHERE track_id = ?)", [track_id], |r| r.get(0)))
@@ -364,13 +445,25 @@ impl Library {
             append(c, playlist, id)
         })
     }
-    /// Removes the entry at `index` (playlist order); later entries move up one place.
-    pub fn remove_from_playlist(&self, playlist: i64, index: usize) -> Result<()> {
+    /// Appends library tracks to the end of a playlist, in the order given.
+    pub fn add_all_to_playlist(&self, playlist: i64, tracks: &[i64]) -> Result<()> {
+        self.db.write(|c| tracks.iter().try_for_each(|track| append(c, playlist, *track)))
+    }
+    /// Removes the entries at `places` (playlist order); later entries move up.
+    pub fn remove_songs(&self, playlist: i64, places: &[usize]) -> Result<Deleted> {
+        let mut songs = Vec::new();
         self.rewrite(playlist, |entries| {
-            if index < entries.len() {
-                entries.remove(index);
-            }
-        })
+            let mut place = 0;
+            entries.retain(|entry| {
+                let taken = places.contains(&place);
+                if taken {
+                    songs.push((place, entry.clone()));
+                }
+                place += 1;
+                !taken
+            });
+        })?;
+        Ok(Deleted::Songs { playlist, songs })
     }
     /// Moves the entry at `from` to `to` (both in playlist order). Once a song of the source
     /// is moved, the order is the user's: a resync only adds and removes songs.
@@ -387,6 +480,16 @@ impl Library {
             self.run("UPDATE playlists SET custom_order = 1 WHERE id = ?", [playlist])?;
         }
         Ok(())
+    }
+    /// Puts the songs in `order`, which names each current position once. As with a move, the
+    /// order is then the user's.
+    pub fn reorder_playlist(&self, playlist: i64, order: &[usize]) -> Result<()> {
+        self.rewrite(playlist, |entries| {
+            if order.len() == entries.len() && order.iter().all(|p| *p < entries.len()) {
+                *entries = order.iter().map(|p| entries[*p].clone()).collect();
+            }
+        })?;
+        self.run("UPDATE playlists SET custom_order = 1 WHERE id = ?", [playlist])
     }
     fn rewrite(&self, playlist: i64, change: impl FnOnce(&mut Vec<Entry>)) -> Result<()> {
         self.db.write(|c| {
@@ -611,6 +714,25 @@ fn insert_playlist(c: &Connection, name: &str, description: Option<&str>, artwor
         params![name.trim(), description, artwork, provider, url, now, now],
     )?;
     Ok(c.last_insert_rowid())
+}
+
+fn save_rows(c: &Connection, table: &str, column: &str, id: i64) -> Result<Vec<Saved>> {
+    let mut statement = c.prepare(&format!("SELECT * FROM {table} WHERE {column} = ?"))?;
+    let columns: Vec<String> = statement.column_names().into_iter().map(str::to_string).collect();
+    let found = statement.query_map([id], |r| {
+        let values = (0..columns.len()).map(|i| r.get(i)).collect::<Result<_>>()?;
+        Ok(Saved { columns: columns.clone(), values })
+    })?;
+    found.collect()
+}
+
+fn insert_rows(c: &Connection, table: &str, saved: &[Saved]) -> Result<()> {
+    for row in saved {
+        let marks = vec!["?"; row.columns.len()].join(", ");
+        let sql = format!("INSERT INTO {table} ({}) VALUES ({marks})", row.columns.join(", "));
+        c.execute(&sql, params_from_iter(&row.values))?;
+    }
+    Ok(())
 }
 
 fn read_entries(c: &Connection, playlist: i64) -> Result<Vec<Entry>> {
@@ -909,7 +1031,7 @@ mod tests {
             library.add_imported_to_playlist(id, &song(t, "X")).unwrap();
         }
         assert!(library.playlist(id).unwrap().unwrap().artwork.unwrap().starts_with("mosaic:"));
-        library.remove_from_playlist(id, 0).unwrap();
+        library.remove_songs(id, &[0]).unwrap();
         assert_eq!(library.playlist(id).unwrap().unwrap().artwork.unwrap(), "cover-B");
     }
 
@@ -949,5 +1071,37 @@ mod tests {
         library.delete_folder(folder).unwrap();
         assert_eq!(library.playlist(id).unwrap().unwrap().folder_id, None);
         assert_eq!(library.search_saved("a").unwrap().len(), 1);
+    }
+
+    #[test]
+    fn removals_can_be_undone() {
+        let library = Library::new(Arc::new(Db::in_memory()));
+        let id = library.create_playlist("P").unwrap();
+        let song = |title: &str| ImportedTrack { title: title.into(), artist: "X".into(), ..Default::default() };
+        let tracks: Vec<i64> = ["a", "b", "c"].iter().map(|t| library.track_id_for(&song(t), true).unwrap()).collect();
+        library.add_all_to_playlist(id, &tracks).unwrap();
+        let listed = || library.playlist_entries(id).map(|l| l.into_iter().map(|e| e.track.id).collect::<Vec<_>>()).unwrap();
+
+        let deleted = library.remove_songs(id, &[0, 2]).unwrap();
+        assert_eq!(listed(), [tracks[1]]);
+        library.restore(&deleted).unwrap();
+        assert_eq!(listed(), tracks);
+
+        library.create_folder("F").unwrap();
+        let folder = library.folders().unwrap()[0].id;
+        library.move_to_folder(id, Some(folder)).unwrap();
+        let deleted = library.delete_folder(folder).unwrap();
+        library.restore(&deleted).unwrap();
+        assert_eq!(library.playlist(id).unwrap().unwrap().folder_id, Some(folder));
+
+        let deleted = library.delete_playlist(id).unwrap();
+        assert!(library.playlist(id).unwrap().is_none());
+        library.restore(&deleted).unwrap();
+        assert_eq!(listed(), tracks);
+
+        library.like(&tracks).unwrap();
+        let deleted = library.unlike(&tracks[..1]).unwrap();
+        library.restore(&deleted).unwrap();
+        assert!(library.is_favorite(tracks[0]).unwrap());
     }
 }

@@ -45,6 +45,14 @@ with a share code.
 
 ## Features
 
+**Assistant (optional, with a model you connect)**
+- "Assistente" at the top opens a chat: ask it to play a song, pause, queue, build a
+  playlist of a style, or organize one of yours. Each step appears with its songs, and a
+  removal can be undone.
+- Works with Gemini, OpenAI, Anthropic and OpenRouter (your own API key, kept in the Windows
+  Credential Manager), or with Ollama, LM Studio or llama.cpp on your computer.
+- Nothing is sent until you connect a provider and write a message.
+
 **Made for a computer**
 - Your library on the left, the page in the middle, what is playing or the queue on the
   right, and the player along the bottom. Both sides can be collapsed.
@@ -148,6 +156,9 @@ These work in the app's window:
 | `Alt` + `←` / `Alt` + `→` | Back or forward |
 | `Esc` | Close the menu or dialog, or go back |
 | `Enter` | Play the selected song or open the selected item |
+| `Ctrl` + click / `Shift` + click | Select several songs; right-click them for their menu |
+| `Delete` | Remove the selected songs from the list |
+| `Ctrl` + `Z` | Undo the last removal, while its notice is on screen |
 
 ## Download
 

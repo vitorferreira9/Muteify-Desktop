@@ -2,9 +2,11 @@
 //! liked songs and of an album.
 
 use dioxus::prelude::*;
+use std::rc::Rc;
 
 use super::icons::*;
 use super::kit::*;
+use super::selection::{self, Pick};
 use super::overlays::queue_of;
 use super::playlist;
 use super::state::*;
@@ -247,6 +249,8 @@ fn Songs(tracks: Vec<Track>, source: String, origin: Origin) -> Element {
         let (tracks, source, origin) = (tracks.clone(), source.clone(), origin.clone());
         move |_| play_songs(&tracks, None, &source, origin.clone())
     };
+    let picks: Rc<Vec<Pick>> =
+        Rc::new(tracks.iter().enumerate().map(|(place, t)| Pick { track: t.id, place, playable: true, removable: false }).collect());
     rsx! {
         div { class: "actions-bar", PlayFab { playing, disabled: tracks.is_empty(), onclick: all } }
         if !tracks.is_empty() { {columns()} }
@@ -257,6 +261,11 @@ fn Songs(tracks: Vec<Track>, source: String, origin: Origin) -> Element {
                     track: track.clone(),
                     index: i + 1,
                     playing: state.is_current(&source, track.id),
+                    pick: (source.clone(), picks[i]),
+                    onselect: {
+                        let (source, picks) = (source.clone(), picks.clone());
+                        move |keys| selection::click(&source, &picks, i, keys)
+                    },
                     onclick: {
                         let (tracks, source, origin) = (tracks.clone(), source.clone(), origin.clone());
                         move |_| play_songs(&tracks, Some(i), &source, origin.clone())
@@ -282,6 +291,8 @@ pub fn Liked() -> Element {
         use_callback(move |start| play_songs(&tracks, start, "liked", Origin { kind: OriginKind::Playlist, name: name.clone() }))
     };
     let state = PLAYBACK.read();
+    let picks: Rc<Vec<Pick>> =
+        Rc::new(shown.iter().map(|e| Pick { track: e.track.id, place: e.place, playable: true, removable: true }).collect());
     rsx! {
         Hero { seed: "", title: title.clone(), eyebrow: t("label_playlist"), art: liked_art(208, 8),
             div { class: "c2", {song_count(entries.read().len() as i64)} }
@@ -310,6 +321,11 @@ pub fn Liked() -> Element {
                         columns: Columns { added_at: entry.added_at, released: entry.released },
                         compact,
                         track: entry.track,
+                        pick: ("liked".to_string(), picks[i]),
+                        onselect: {
+                            let picks = picks.clone();
+                            move |keys| selection::click("liked", &picks, i, keys)
+                        },
                         onclick: move |_| play.call(Some(i)),
                     }
                 }

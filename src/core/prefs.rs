@@ -68,6 +68,13 @@ pub struct Preferences {
     pub shortcuts_everywhere: bool,
     /// The Whisper model that writes down what was said; empty for the default one.
     pub voice_whisper: String,
+    /// The assistant's provider, by [`crate::ai::Provider::id`]; empty until one is connected.
+    /// Its keys are not here, but in the system's credential store.
+    pub ai_provider: String,
+    /// The model chosen of each provider.
+    pub ai_models: HashMap<String, String>,
+    /// The addresses the user gave the local ones.
+    pub ai_urls: HashMap<String, String>,
 }
 
 impl Default for Preferences {
@@ -101,6 +108,9 @@ impl Default for Preferences {
             shortcuts: HashMap::new(),
             shortcuts_everywhere: true,
             voice_whisper: String::new(),
+            ai_provider: String::new(),
+            ai_models: HashMap::new(),
+            ai_urls: HashMap::new(),
         }
     }
 }

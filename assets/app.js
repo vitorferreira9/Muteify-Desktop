@@ -49,6 +49,10 @@ document.addEventListener("keydown", (e) => {
     send({ kind: "search" });
   } else if (typing()) {
     return;
+  } else if (e.key === "Delete") {
+    send({ kind: "delete" });
+  } else if (e.ctrlKey && e.key === "z") {
+    send({ kind: "undo" });
   } else if (e.key === " " && !document.activeElement?.closest("button, [role=button]")) {
     e.preventDefault();
     send({ kind: "toggle" });

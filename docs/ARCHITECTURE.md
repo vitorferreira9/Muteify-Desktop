@@ -35,6 +35,7 @@ src/
 ├── tray.rs          the icon next to the clock, its menu and notice
 ├── shortcuts.rs     the player's shortcuts: their actions, first keys and the user's
 ├── overlay.rs       the window of the overlay for games, and its shortcut
+├── ai/              the assistant: providers, their two APIs, its tools and the chat
 ├── jam/             jams: the connections, the messages, following the host
 ├── core/            no knowledge of any screen or service
 │   ├── db.rs        SQLite connection and change notifications; schema.sql
@@ -106,6 +107,20 @@ A global shortcut (`Ctrl+Alt+T`) records one sentence, and `ui/voice.rs` plays t
   Muteify opens on a Windows without it.
 - The music pauses while the microphone is open, and goes on if no song is found.
 - The notice is a plain Windows window, not a web view: it opens at once and takes no focus.
+
+## The assistant
+
+A chat in the side panel, answered by a model the user connects: Gemini, OpenAI, Anthropic,
+OpenRouter, or one served on the computer by Ollama, LM Studio, llama.cpp and the like.
+
+- `ai/wire.rs` speaks two APIs, streamed: OpenAI's chat completions, which all but Anthropic
+  have, and Anthropic's Messages. Replies go back into the conversation as they came.
+- `ai/tools.rs` is all the model can do: search, play, control the player, read the library,
+  create and edit playlists. It cannot delete a playlist, and a removal of songs can be undone.
+- `ai/chat.rs` asks, runs the calls and asks again, at most 12 times for each request.
+- Keys are in the Windows Credential Manager. A service's address is fixed, so its key goes
+  nowhere else; only local ones can be changed.
+- Nothing is sent until the user connects a provider and writes a message.
 
 ## The overlay for games
 

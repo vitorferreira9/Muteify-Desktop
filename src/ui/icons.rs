@@ -17,6 +17,8 @@ pub const F_KEYBOARD_ARROW_RIGHT: &str = r##"<path d="M8.59 16.59 13.17 12 8.59 
 pub const F_LIBRARY_MUSIC: &str = r##"<path d="M20 2H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-2 5h-3v5.5a2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1 2.5-2.5c.57 0 1.08.19 1.5.51V5h4v2zM4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6z"/>"##;
 pub const F_MORE_VERT: &str = r##"<path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/>"##;
 pub const F_OPEN_IN_FULL: &str = r##"<path d="M21 11V3h-8l3.29 3.29-10 10L3 13v8h8l-3.29-3.29 10-10z"/>"##;
+pub const O_ARROW_UPWARD: &str = r##"<path d="m4 12 1.41 1.41L11 7.83V20h2V7.83l5.58 5.59L20 12l-8-8-8 8z"/>"##;
+pub const O_SETTINGS: &str = r##"<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9m4 0h3M4 17h3m4 0h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></g>"##;
 pub const F_PAUSE: &str = r##"<path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>"##;
 pub const F_PERSON: &str = r##"<path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/>"##;
 pub const F_PLAY_ARROW: &str = r##"<path d="M8 5v14l11-7z"/>"##;

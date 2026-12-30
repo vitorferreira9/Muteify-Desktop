@@ -252,6 +252,7 @@ img.failed { visibility: hidden; }
 .track.tap { cursor: pointer; }
 .track.tap:hover, .track.song:hover { background: rgba(255,255,255,.07); }
 .track.song:focus { background: rgba(255,255,255,.14); outline: 0; }
+.track[data-selected] { background: rgba(255,255,255,.14); }
 .track .lead { position: relative; flex: none; display: grid; place-items: center; }
 .track .lead.idx, .columns .idx { width: 32px; color: var(--text2); flex: none; text-align: center; }
 .row-play { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; color: #fff; border-radius: 6px; }
@@ -548,3 +549,67 @@ kbd { font: inherit; font-size: 12px; line-height: 24px; font-weight: 600; min-w
 .game-liked { width: 48px; height: 48px; border-radius: 6px; flex: none; display: grid; place-items: center; background: var(--lime); color: var(--on-lime); }
 .game-hint { position: relative; color: var(--m-strong); }
 @media (max-height: 560px) { .game-now .side-cover { display: none; } }
+.toast .undo { margin-left: 16px; font-weight: 800; text-decoration: underline; color: inherit; }
+
+/* The assistant */
+.top-pill.ai svg { color: var(--lime); }
+.side.assistant { --screen: 14px; }
+.side.assistant .side-head { border-bottom: 1px solid var(--outline-half); }
+.ai-orb { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; flex: none; color: var(--on-lime); background: linear-gradient(135deg, var(--lime-soft), var(--lime) 45%, var(--lime-deep)); }
+.ai-orb.big { width: 64px; height: 64px; box-shadow: 0 0 48px rgba(198,242,78,.35); animation: ai-breathe 4s ease-in-out infinite; }
+@keyframes ai-breathe { 50% { box-shadow: 0 0 72px rgba(198,242,78,.55); transform: scale(1.04); } }
+@keyframes ai-in { from { opacity: 0; transform: translateY(8px); } }
+.ai-setup, .ai-log { display: flex; flex-direction: column; gap: 12px; padding: 14px; }
+.ai-setup > *, .ai-log > * { flex: none; }
+.ai-hero { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 20px 8px 4px; }
+.ai-group { font-size: 12px; font-weight: 700; color: var(--text2); text-transform: uppercase; letter-spacing: .06em; margin-top: 6px; }
+.ai-providers { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }
+.ai-provider { display: flex; align-items: center; gap: 8px; padding: 10px; border-radius: 12px; background: var(--surface-high); border: 1px solid transparent; font-weight: 600; transition: transform .15s, border-color .15s; }
+.ai-provider:hover { border-color: var(--lime-deep); transform: translateY(-1px); }
+.ai-provider.on { border-color: var(--lime); }
+.ai-mark { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; flex: none; background: var(--surface-highest); color: var(--lime); font-weight: 800; }
+.ai-note { display: flex; gap: 8px; margin-top: 6px; }
+.ai-back { display: flex; align-items: center; gap: 6px; color: var(--text2); align-self: flex-start; }
+.ai-back:hover { color: var(--text); }
+.ai-label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 600; color: var(--text2); }
+.ai-input { height: 40px; border-radius: 10px; padding: 0 12px; background: var(--surface-high); border: 1px solid var(--outline); color: var(--text); font-weight: 400; font-size: 14px; }
+.ai-input:focus { border-color: var(--lime); }
+.ai-models { display: flex; flex-direction: column; gap: 2px; }
+.ai-model { padding: 8px 10px; border-radius: 8px; overflow-wrap: anywhere; }
+.ai-model:hover { background: var(--surface-high); }
+.ai-model.on { color: var(--lime); background: var(--surface-high); }
+.ai-tries { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.ai-try { padding: 10px 14px; border-radius: 12px; border: 1px solid var(--outline); transition: border-color .15s, background-color .15s; }
+.ai-try:hover { border-color: var(--lime-deep); background: var(--surface-high); }
+.ai-me { align-self: flex-end; max-width: 88%; padding: 9px 14px; border-radius: 16px 16px 4px 16px; background: var(--lime); color: var(--on-lime); font-weight: 500; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; animation: ai-in .2s; }
+.ai-reply { display: flex; flex-direction: column; gap: 6px; overflow-wrap: anywhere; user-select: text; cursor: auto; animation: ai-in .2s; }
+.ai-reply .ai-h { font-weight: 700; }
+.ai-reply .ai-li { padding-left: 14px; position: relative; }
+.ai-reply .ai-li::before { content: "•"; position: absolute; left: 2px; color: var(--lime); }
+.ai-step { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 12px; background: var(--surface-high); border: 1px solid var(--outline-half); animation: ai-in .2s; }
+.ai-step.running { border-color: var(--lime-deep); }
+.ai-step-icon { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; flex: none; background: var(--surface-highest); color: var(--lime); }
+.ai-step-state { color: var(--lime); }
+.ai-step.failed .ai-step-state, .ai-step.failed .ai-step-icon { color: var(--error); }
+.ai-chip { padding: 5px 12px; border-radius: 14px; background: var(--surface-highest); font-size: 12px; font-weight: 600; }
+.ai-chip:hover { color: var(--lime); }
+.ai-error { padding: 10px 12px; border-radius: 12px; color: var(--error); border: 1px solid color-mix(in srgb, var(--error) 40%, transparent); overflow-wrap: anywhere; user-select: text; }
+.ai-dots { display: flex; gap: 5px; padding: 6px 2px; }
+.ai-dots span { width: 7px; height: 7px; border-radius: 50%; background: var(--lime); animation: ai-dot 1.2s infinite ease-in-out; }
+.ai-dots span:nth-child(2) { animation-delay: .15s; }
+.ai-dots span:nth-child(3) { animation-delay: .3s; }
+@keyframes ai-dot { 0%, 60%, 100% { opacity: .3; } 30% { opacity: 1; transform: translateY(-4px); } }
+/* With Windows animations off the dots only fade: cut to an instant, a loop would flash. */
+@keyframes ai-dot-still { 0%, 60%, 100% { opacity: .3; } 30% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .ai-dots span { animation-name: ai-dot-still; animation-duration: 1.4s !important; }
+  .ai-orb.big { animation: none; }
+}
+/* Shown only when the wait is long. */
+.ai-slow { visibility: hidden; animation: ai-show 0s 8s forwards; }
+@keyframes ai-show { to { visibility: visible; } }
+.ai-compose { display: flex; align-items: flex-end; gap: 8px; margin: 0 10px 10px; padding: 6px 6px 6px 14px; border-radius: 22px; background: var(--surface-high); border: 1px solid var(--outline); flex: none; }
+.ai-compose:focus-within { border-color: var(--lime-deep); }
+.ai-field { flex: 1; min-width: 0; resize: none; field-sizing: content; max-height: 120px; padding: 6px 0; line-height: 20px; }
+.ai-send { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--lime); color: var(--on-lime); }
+.ai-send:disabled { background: var(--surface-highest); color: var(--text3); }

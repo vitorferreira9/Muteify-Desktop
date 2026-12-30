@@ -3,6 +3,7 @@
 use std::sync::{Arc, Mutex, OnceLock};
 use tokio::sync::mpsc;
 
+use crate::ai::chat::Assistant;
 use crate::core::db::Db;
 use crate::core::prefs::PrefsStore;
 use crate::core::{data_dir, strings};
@@ -34,6 +35,7 @@ pub struct App {
     pub downloads: Arc<Downloads>,
     pub player: Arc<Player>,
     pub jam: Arc<Jam>,
+    pub assistant: Arc<Assistant>,
     pub updater: Arc<Updater>,
     /// Address of the local server, secret included.
     pub server: String,
@@ -76,6 +78,7 @@ pub fn build(links: mpsc::UnboundedReceiver<String>, link: Option<String>) -> an
         explore: Explore::new(library.clone(), dir.join("genre-covers.json")),
         details: Details::new(library.clone()),
         jam: Jam::new(player.clone(), matching.clone(), prefs.clone()),
+        assistant: Assistant::new(),
         updater: Updater::new(prefs.clone(), dir.join("updates")),
         db,
         prefs,

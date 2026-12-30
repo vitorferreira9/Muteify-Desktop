@@ -4,6 +4,7 @@
 use dioxus::prelude::*;
 
 use super::icons::*;
+use super::selection::{self, Pick};
 use super::state::{show, Credits, Overlay, Song, PLAYBACK};
 use crate::app::app;
 use crate::core::rt;
@@ -536,6 +537,9 @@ pub fn Row(
     #[props(default)] credits: Option<Credits>,
     /// False where the name would open the page it is on.
     #[props(default = true)] title_link: bool,
+    #[props(default)] selected: bool,
+    /// A click that picks the line, with the keys held.
+    #[props(default)] onselect: Option<EventHandler<Modifiers>>,
     /// What follows the artists.
     #[props(default)] note: Option<String>,
     /// Album and dates in columns of their own, in lists that have them.
@@ -572,6 +576,7 @@ pub fn Row(
                 (true, false) => "track item tap",
                 _ => "track item",
             },
+            "data-selected": if selected { "1" },
             role: if onclick.is_some() { "button" },
             tabindex: if onclick.is_some() { "0" },
             "aria-label": if onclick.is_some() { "{title}, {subtitle}" },
@@ -582,8 +587,15 @@ pub fn Row(
             "data-playlist": playlist,
             "data-folder": folder,
             style: if faded { "opacity:.55" } else { "opacity:1" },
-            onclick: move |_| if !song { run() },
-            ondoubleclick: move |_| if song { run() },
+            onclick: move |e| {
+                if let Some(select) = onselect {
+                    select.call(e.modifiers());
+                } else if !song {
+                    run();
+                }
+            },
+            // With Ctrl or Shift the clicks are picking songs, not playing them.
+            ondoubleclick: move |e| if song && !e.modifiers().intersects(Modifiers::CONTROL | Modifiers::SHIFT) { run() },
             oncontextmenu: move |_| {
                 if let Some(run) = onmenu {
                     run.call(());
@@ -658,7 +670,11 @@ pub fn SavedRow(
     /// The playlist and position the song can be removed from.
     #[props(default)] remove: Option<(i64, usize)>,
     #[props(default)] onclick: Option<EventHandler<()>>,
+    /// The list and line it is, where songs can be picked.
+    #[props(default)] pick: Option<(String, Pick)>,
+    #[props(default)] onselect: Option<EventHandler<Modifiers>>,
 ) -> Element {
+    let selected = pick.as_ref().is_some_and(|(source, pick)| selection::is_picked(source, *pick));
     let note = if missing { Some(t("track_not_playable")) } else { track.album.clone().filter(|_| columns.is_none()) };
     let credits = Credits::from(&track);
     let song = {
@@ -683,7 +699,17 @@ pub fn SavedRow(
             index,
             playing,
             onclick,
-            onmenu: move |_| show(Overlay::Track(menu())),
+            selected,
+            onselect,
+            // On one of several picked songs the menu is for all of them.
+            onmenu: move |_| {
+                if selected && selection::SELECTION.peek().picked.len() > 1 {
+                    show(Overlay::Selection)
+                } else {
+                    selection::clear();
+                    show(Overlay::Track(menu()))
+                }
+            },
             drag,
             faded: missing,
             song: true,

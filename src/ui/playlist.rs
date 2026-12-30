@@ -3,9 +3,11 @@
 use dioxus::prelude::*;
 use rand::seq::IndexedRandom;
 use std::collections::HashSet;
+use std::rc::Rc;
 
 use super::icons::*;
 use super::kit::*;
+use super::selection::{self, Pick};
 use super::state::*;
 use crate::app::app;
 use crate::core::prefs::LIKED;
@@ -247,6 +249,12 @@ fn Loaded(playlist: PlaylistSummary) -> Element {
     let pause = state.is_from(&from) && state.is_playing();
     let (menu, details, of_cover, name) = (playlist.clone(), playlist.clone(), playlist.clone(), playlist.name.clone());
     let adding = ADDING() == Some(id);
+    let picks: Rc<Vec<Pick>> = Rc::new(
+        shown
+            .iter()
+            .map(|e| Pick { track: e.track.id, place: e.place, playable: !missing.read().contains(&e.track.id), removable: editable(&playlist, e) })
+            .collect(),
+    );
     rsx! {
         Hero { seed: playlist_seed(id), title: playlist.name.clone(), eyebrow: t("label_playlist"), artwork: cover.clone(),
             art: rsx! {
@@ -304,6 +312,11 @@ fn Loaded(playlist: PlaylistSummary) -> Element {
                     downloaded: downloaded.read().contains(&entry.track.id),
                     drag: movable,
                     remove: editable(&playlist, entry).then_some((id, entry.place)),
+                    pick: (from.clone(), picks[i]),
+                    onselect: {
+                        let (from, picks) = (from.clone(), picks.clone());
+                        move |keys| selection::click(&from, &picks, i, keys)
+                    },
                     onclick: {
                         let (playlist, shown) = (playlist.clone(), shown.clone());
                         move |_| play(&playlist, &shown, &missing.peek(), i)

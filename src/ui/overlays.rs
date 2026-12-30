@@ -5,6 +5,7 @@ use dioxus::prelude::*;
 
 use super::icons::*;
 use super::kit::*;
+use super::selection::SelectionMenu;
 use super::state::*;
 use super::voice;
 use super::{importer, jam, player, playlist};
@@ -15,6 +16,7 @@ use crate::core::info::VERSION;
 use crate::core::{rt, user_message};
 use crate::data::covers::OWN_PREFIX;
 use crate::data::downloads::Quality;
+use crate::data::library::Deleted;
 use crate::data::news;
 use crate::data::radio::{self, VersionKind};
 use crate::data::share::{self, Shared};
@@ -39,6 +41,17 @@ pub fn Overlays() -> Element {
                 },
             }
         },
+        Overlay::Selection => rsx! { SelectionMenu {} },
+        Overlay::NewPlaylistForMany(tracks) => rsx! {
+            NameDialog { title: t("new_playlist"), placeholder: t("playlist_name"), action: t("action_create"),
+                confirm: move |name: String| {
+                    close();
+                    let library = &app().library;
+                    change(library.create_playlist(&name).and_then(|playlist| library.add_all_to_playlist(playlist, &tracks)));
+                    toast(tf("search_playlist_created", &[&name]));
+                },
+            }
+        },
         Overlay::Versions { title, artist } => rsx! { Versions { title, artist } },
         Overlay::Playlist { playlist, folders } => rsx! { PlaylistMenu { playlist, folders } },
         Overlay::Create => rsx! {
@@ -60,7 +73,7 @@ pub fn Overlays() -> Element {
         Overlay::Sort(id) => rsx! { playlist::SortMenu { id } },
         Overlay::DeletePlaylist(p) => rsx! {
             ConfirmDialog { title: t("delete_playlist_title"), text: tf("delete_playlist_message", &[&p.name]), action: t("action_delete"),
-                confirm: move |_| change(app().library.delete_playlist(p.id)),
+                confirm: move |_| undoable(t("undo_playlist_deleted"), app().library.delete_playlist(p.id)),
             }
         },
         Overlay::MoveToFolder(playlist) => rsx! { MoveToFolder { playlist } },
@@ -82,7 +95,7 @@ pub fn Overlays() -> Element {
         },
         Overlay::DeleteFolder { id, name } => rsx! {
             ConfirmDialog { title: tf("delete_folder_title", &[&name]), text: t("delete_folder_message"), action: t("action_delete"),
-                confirm: move |_| change(app().library.delete_folder(id)),
+                confirm: move |_| undoable(t("undo_folder_deleted"), app().library.delete_folder(id)),
             }
         },
         Overlay::NewPlaylist => rsx! {
@@ -149,6 +162,13 @@ pub fn Overlays() -> Element {
     }
 }
 
+fn undoable(done: String, result: rusqlite::Result<Deleted>) {
+    match result {
+        Ok(deleted) => offer_undo(done, deleted),
+        Err(e) => log::error!("could not save: {e}"),
+    }
+}
+
 /// Does something with a song of the library, saving it there first when it is not, and says
 /// how it went.
 fn act(item: QueueItem, done: String, work: impl FnOnce(i64) -> anyhow::Result<()> + Send + 'static) {
@@ -196,7 +216,18 @@ fn TrackMenu(song: Song) -> Element {
                     act(favorite.clone(), t(if like { "toast_liked" } else { "toast_unliked" }), move |id| Ok(app().library.set_favorite(id, like)?));
                 },
             }
-            SubMenu { label: t("add_to_playlist"), shape: O_PLAYLIST_ADD, PlaylistPicker { song: song.clone() } }
+            SubMenu { label: t("add_to_playlist"), shape: O_PLAYLIST_ADD,
+                PlaylistPicker {
+                    new: Overlay::NewPlaylistFor(song.clone()),
+                    choose: {
+                        let item = song.item.clone();
+                        move |(id, name): (i64, String)| {
+                            close();
+                            act(item.clone(), tf("search_added_to", &[&name]), move |track| Ok(app().library.add_to_playlist(id, track)?));
+                        }
+                    },
+                }
+            }
             if song.playable {
                 MenuOption { label: t("play_next"), shape: O_PLAYLIST_PLAY, onclick: move |_| enqueue_next(true) }
                 MenuOption { label: t("add_to_queue"), shape: O_QUEUE_MUSIC, onclick: move |_| enqueue_last(false) }
@@ -233,7 +264,7 @@ fn TrackMenu(song: Song) -> Element {
                 MenuOption { label: t("remove_from_playlist"), shape: O_REMOVE_CIRCLE_OUTLINE, danger: true,
                     onclick: move |_| {
                         close();
-                        change(app().library.remove_from_playlist(playlist, index));
+                        undoable(plural("undo_songs_removed", 1), app().library.remove_songs(playlist, &[index]));
                     },
                 }
             }
@@ -264,26 +295,26 @@ fn play_radio(seed: QueueItem) {
 
 /// The playlists a song can go to, with a field to find one among many.
 #[component]
-fn PlaylistPicker(song: Song) -> Element {
+pub fn PlaylistPicker(
+    /// What "new playlist" opens.
+    new: Overlay,
+    choose: EventHandler<(i64, String)>,
+) -> Element {
     let playlists = use_db(|| app().library.playlists());
     let filter = use_signal(String::new);
     let wanted = playlist::fold(filter.read().trim());
     let found: Vec<_> = playlists().into_iter().filter(|p| playlist::fold(&p.name).contains(&wanted)).collect();
-    let for_new = song.clone();
     rsx! {
         FilterField { value: filter, placeholder: t("playlist_find") }
-        MenuOption { label: t("new_playlist"), shape: O_ADD, lime: true, onclick: move |_| show(Overlay::NewPlaylistFor(for_new.clone())) }
+        MenuOption { label: t("new_playlist"), shape: O_ADD, lime: true, onclick: move |_| show(new.clone()) }
         div { class: "menu-divider" }
         div { class: "scroll",
             if found.is_empty() && !wanted.is_empty() { div { class: "menu-note c2", {t("playlist_find_empty")} } }
             for p in found {
                 MenuOption { key: "{p.id}", label: p.name.clone(),
                     onclick: {
-                        let (item, id, name) = (song.item.clone(), p.id, p.name.clone());
-                        move |_| {
-                            close();
-                            act(item.clone(), tf("search_added_to", &[&name]), move |track| Ok(app().library.add_to_playlist(id, track)?));
-                        }
+                        let (id, name) = (p.id, p.name.clone());
+                        move |_| choose.call((id, name.clone()))
                     },
                 }
             }
